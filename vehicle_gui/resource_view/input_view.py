@@ -48,6 +48,7 @@ class InputBox(QFrame):
             self.value = None       # Unset value is None
 
             self.input_box = QLineEdit()
+            self.input_box.textChanged.connect(self._on_parameter_text_changed)
             self.input_box.editingFinished.connect(self.set_value)
             layout.addWidget(self.input_box)
 
@@ -62,6 +63,12 @@ class InputBox(QFrame):
             self.data_type = data_type
 
         self.setLayout(layout)
+
+    def _on_parameter_text_changed(self, _text: str):
+        """Mark parameter as unloaded when its text is edited."""
+        if self.type == "Parameter" and self.is_loaded:
+            self.is_loaded = False
+            self.load_status_changed.emit(False)
 
     def set_path(self):
         """Open a dataset path"""
@@ -115,6 +122,8 @@ class InputBox(QFrame):
 class InputView(QWidget):
     """Widget for managing input boxes (Networks, Datasets, Parameters)."""
 
+    inputs_complete_changed = pyqtSignal(bool)
+
     def __init__(self, parent=None, error_callback=None):
         super().__init__(parent)
         self.error_callback = error_callback or (lambda msg: print(f"Error: {msg}"))
@@ -134,20 +143,11 @@ class InputView(QWidget):
         self.input_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.scroll_area.setWidget(self.content_widget)
 
-        # Status label
-        self.status_label = QLabel("0 inputs loaded")
-
         # Control buttons
-        btn_clear = QPushButton("Clear All")
-        btn_clear.clicked.connect(self.clear_input_boxes)
-
-        btn_row = QHBoxLayout()
-        btn_row.addWidget(btn_clear)
-        btn_row.addStretch()
-
         layout = QVBoxLayout(self)
-        layout.addWidget(self.status_label)
-        layout.addLayout(btn_row)
+        # InputView is a thin wrapper around the scroll area, so avoid default
+        # layout margins/spacing that add visual whitespace around it.
+        layout.setContentsMargins(10, 4, 0, 0)
         layout.addWidget(self.scroll_area)
 
     def _resource_metadata(self, definition: Network | Dataset | Parameter) -> tuple[str, str, str]:
@@ -164,6 +164,7 @@ class InputView(QWidget):
             if widget:
                 widget.deleteLater()
         self.input_boxes.clear()
+        self._emit_inputs_complete()
 
     def clear_input_boxes(self):
         """Delete all input boxes and recreate empty ones."""
@@ -176,11 +177,20 @@ class InputView(QWidget):
             if not name or not type_:
                 continue
             box = InputBox(name, type_, data_type=data_type)
-            box.load_status_changed.connect(self._update_status)
+            box.load_status_changed.connect(self._on_box_load_status_changed)
             self.input_layout.addWidget(box)
             self.input_boxes.append(box)
+        self._emit_inputs_complete()
 
-        self._update_status()
+    def _on_box_load_status_changed(self, _loaded: bool):
+        """Recompute completion whenever any input box changes loaded status."""
+        self._emit_inputs_complete()
+
+    def _emit_inputs_complete(self):
+        self.inputs_complete_changed.emit(self.all_inputs_loaded())
+
+    def all_inputs_loaded(self) -> bool:
+        return all(box.is_loaded for box in self.input_boxes)
 
     def _save_loaded_state(self):
         """Update the loaded state of all input boxes."""
@@ -227,7 +237,7 @@ class InputView(QWidget):
                     print(f"Skipping input entry with missing name or type: {definition}")
                     continue
                 box = InputBox(name, type_, data_type=data_type)
-                box.load_status_changed.connect(self._update_status)
+                box.load_status_changed.connect(self._on_box_load_status_changed)
                 self.input_layout.addWidget(box)
                 self.input_boxes.append(box)
 
@@ -244,12 +254,12 @@ class InputView(QWidget):
                         box.input_box.setText(display_text)
                         box.is_loaded = True
 
+            self._emit_inputs_complete()
+
         except Exception as e:
             import traceback
             tb_str = traceback.format_exc()
             self.error_callback(f"Error generating input boxes: {e}\n{tb_str}")
-
-        self._update_status()
 
     def assign_inputs(self, vcl_bindings):
         """Assign inputs from InputBox widgets to the VCLBindings object."""
@@ -283,14 +293,6 @@ class InputView(QWidget):
                     box.value = state_data
                     box.input_box.setText(str(state_data))
 
-        self._update_status()
-
     def get_loaded_inputs(self):
         """Get list of loaded input names"""
         return [box.name for box in self.input_boxes if box.is_loaded]
-
-    def _update_status(self):
-        """Update the status label with current input count."""
-        loaded = len([box for box in self.input_boxes if box.is_loaded])
-        total = len(self.input_boxes)
-        self.status_label.setText(f"{loaded} / {total} inputs loaded")

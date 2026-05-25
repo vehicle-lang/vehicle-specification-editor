@@ -95,24 +95,22 @@ class VCLBindings:
 	def __init__(self, vcl_path = None):
 		"""Initialize the VCLBindings class"""
 		self._vcl_path = vcl_path
-		self._verifier_path = None
 		self._networks = {}
 		self._datasets = {}
 		self._parameters = {}
-		self._properties = []
 
-	def verify(self, callback_fn: Callable, finish_fn: Callable, stop_event: asyncio.Event):	
+	def verify(self, verifier_path: str, properties: list[str], callback_fn: Callable, finish_fn: Callable, stop_event: asyncio.Event):	
 		"""Verify a VCL specification"""	
 		runner = Runner(
 			command="verify", 
 			specification=self._vcl_path, 
 			verifier="Marabou", 
-			verifier_location=self._verifier_path, 
+			verifier_location=verifier_path, 
 			network=self._networks,
 			dataset=self._datasets,
 			parameter=self._parameters,
 			cache=CACHE_DIR,
-			property=self._properties,
+			property=properties,
 		)
 		asyncio.run(runner.run(
 			line_reader=callback_fn, 
@@ -188,20 +186,6 @@ class VCLBindings:
 		else:
 			raise FileNotFoundError(f"VCL file not found: {value}")
 
-	@property
-	def verifier_path(self):
-		"""Get the VCL path"""
-		return self._verifier_path
-
-	@verifier_path.setter
-	def verifier_path(self, value):
-		"""Set the Marabou Verifier path"""
-		# Check if the file exists
-		if os.path.isfile(value):
-			self._verifier_path = value
-		else:
-			raise FileNotFoundError(f"Verifier binary not found: {value}")
-
 	def set_network(self, name, path):
 		"""Add a network to the VCLBindings"""
 		if not os.path.isfile(path):
@@ -218,14 +202,9 @@ class VCLBindings:
 		"""Add a property to the VCLBindings"""
 		self._parameters[name] = value
 
-	def set_properties(self, properties: list[str]):
-		"""Set the list of properties to verify"""
-		self._properties = properties
-
 	def clear(self):
 		"""Clear all networks, datasets, and properties"""
 		self._networks.clear()
 		self._datasets.clear()
 		self._parameters.clear()
-		self._properties.clear()
 		self._vcl_path = None

@@ -1,27 +1,24 @@
 import os
-import site
 import traceback 
 import asyncio
 from PyQt6.QtWidgets import (QMainWindow, QVBoxLayout, QPushButton, QWidget,
                              QLabel, QFileDialog, QHBoxLayout, QStatusBar, QMessageBox,
-                             QScrollArea, QSizePolicy, QToolBar, QFrame, QSplitter,
-                             QTabWidget, QProgressBar, QApplication, QComboBox)
+                             QSizePolicy, QFrame, QSplitter,
+                             QTabWidget, QProgressBar, QApplication,
+                             QListWidget, QStackedWidget,
+                             QDialog)
 from PyQt6.QtCore import Qt, QRunnable, pyqtSlot, QObject, pyqtSignal, QThreadPool, QTimer
-from PyQt6.QtGui import QFontDatabase, QIcon, QAction, QKeySequence
-from superqt.utils import CodeSyntaxHighlight
+from PyQt6.QtGui import QFontDatabase, QIcon, QKeySequence
 import functools
 from typing import Callable
-from pathlib import Path
 import json
 import math
 
 from vehicle_gui.code_editor import CodeEditor
+from vehicle_gui.verifier_options_dialog import VerifierOptionsDialog
 from vehicle_gui.vcl_bindings import VCLBindings
 from vehicle_gui.verification_view.query_tab import VerificationTab
-from vehicle_gui.counter_example_view.counter_example_tab import CounterExampleTab
 from vehicle_gui.resource_view.input_view import InputView
-from vehicle_gui.resource_view.property_view import PropertyView
-from vehicle_gui.util import which_all
 
 from vehicle_gui.counter_example_view.counter_example_tab import decode_counter_examples
 
@@ -80,7 +77,7 @@ class VehicleGUI(QMainWindow):
         self.stop_event = asyncio.Event()
         self.vcl_bindings = VCLBindings()
         self.vcl_path = None
-        self.verifier_paths = {}  # Store mapping of verifier display names to paths
+        self.selected_verifier_path: str | None = None
         self.setWindowTitle("Vehicle GUI")
         self.setGeometry(100, 100, 1400, 800)
         self.current_operation = None  # Tracks 'verify'
@@ -101,40 +98,17 @@ class VehicleGUI(QMainWindow):
         self.operation_signals = OperationSignals()
         self.operation_signals.output_chunk.connect(self._gui_process_output_chunk)
         self.operation_signals.finished.connect(self._gui_operation_finished)
+        self.verifier_options_dialog = VerifierOptionsDialog(
+            current_verifier=self.selected_verifier_path,
+            properties=[],
+            selected_properties=[],
+            parent=self,
+        )
 
         self.show_ui()
 
     def show_ui(self):
         """Initialize UI"""
-        # Create menu bar
-        file_toolbar = QToolBar("File")
-        self.addToolBar(file_toolbar)
-        file_toolbar.setMovable(False)
-        file_toolbar.setFloatable(False)
-        file_toolbar.addAction(QIcon.fromTheme("document-new"), "New", self.new_file)
-        file_toolbar.addAction(QIcon.fromTheme("document-open"), "Open", self.open_file)
-        self.save_action = QAction(QIcon.fromTheme("document-save"), "Save", self)
-        self.save_action.setShortcut(QKeySequence.StandardKey.Save)
-        self.save_action.triggered.connect(self.save_file)
-        file_toolbar.addAction(self.save_action)
-
-        # Add a spacer to the toolbar. This will push the buttons to the right
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        file_toolbar.addWidget(spacer)
-
-        self.verify_button = QPushButton(QIcon.fromTheme("media-playback-start"), "Verify")
-        self.verify_button.clicked.connect(self.verify_spec)
-        self.verify_button.setEnabled(False)
-        file_toolbar.addWidget(self.verify_button)
-
-        # Add stop button for running operations
-        self.stop_button = QPushButton(QIcon.fromTheme("process-stop", QIcon.fromTheme("media-playback-stop")), "Stop")
-        self.stop_button.setToolTip("Stop the current operation")
-        self.stop_button.setEnabled(False)
-        self.stop_button.clicked.connect(self.stop_current_operation)
-        file_toolbar.addWidget(self.stop_button)
-
         # Create main window widget 
         main_widget = QSplitter(Qt.Orientation.Vertical)
         # Create top tabbed section
@@ -163,10 +137,36 @@ class VehicleGUI(QMainWindow):
         font = left_label.font()
         font.setPointSize(14)
         left_label.setFont(font)
-        left_layout.addWidget(left_label)
 
-        # Create a splitter for the editor and the console
-        editor_console_splitter = QSplitter(Qt.Orientation.Vertical)
+        editor_header_layout = QHBoxLayout()
+        editor_header_layout.addWidget(left_label)
+        editor_header_layout.addStretch()
+
+        self.new_button = QPushButton(QIcon.fromTheme("document-new"), "New")
+        self.new_button.clicked.connect(self.new_file)
+        editor_header_layout.addWidget(self.new_button)
+
+        self.open_button = QPushButton(QIcon.fromTheme("document-open"), "Open")
+        self.open_button.clicked.connect(self.open_file)
+        editor_header_layout.addWidget(self.open_button)
+
+        self.save_button = QPushButton(QIcon.fromTheme("document-save"), "Save")
+        self.save_button.setShortcut(QKeySequence.StandardKey.Save)
+        self.save_button.clicked.connect(self.save_file)
+        editor_header_layout.addWidget(self.save_button)
+
+        self.verify_button = QPushButton(QIcon.fromTheme("media-playback-start"), "Verify")
+        self.verify_button.clicked.connect(self.verify_spec)
+        self.verify_button.setEnabled(False)
+        editor_header_layout.addWidget(self.verify_button)
+
+        self.stop_button = QPushButton(QIcon.fromTheme("process-stop", QIcon.fromTheme("media-playback-stop")), "Stop")
+        self.stop_button.setToolTip("Stop the current operation")
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop_current_operation)
+        editor_header_layout.addWidget(self.stop_button)
+
+        left_layout.addLayout(editor_header_layout)
 
         # Create left editor 
         self.editor = CodeEditor(lang="external", theme="vse-style")
@@ -174,44 +174,61 @@ class VehicleGUI(QMainWindow):
         mono.setPointSize(14)
         self.editor.setFont(mono)
         self.editor.setPlaceholderText("Enter your Vehicle specification here...")
-        editor_console_splitter.addWidget(self.editor) # Add editor to splitter
-
-        # Set the size policy for the editor and the console: editor takes 3/4 of the space
-        editor_console_splitter.setStretchFactor(0, 3)
-        editor_console_splitter.setStretchFactor(1, 1)
 
         # Add the splitter
-        left_layout.addWidget(editor_console_splitter) 
+        left_layout.addWidget(self.editor) 
 
         # Add the left layout to the main layout
         input_edit_layout.addLayout(left_layout, 3)
 
         # Create right area for resource boxes and output
         right_layout = QVBoxLayout()
-        right_label = QLabel("Input")
-        right_label.setAlignment(Qt.AlignmentFlag.AlignLeft)
-        right_label.setIndent(10)
-        font = right_label.font()
+        self.right_panel_title = QLabel("Input")
+        self.right_panel_title.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        self.right_panel_title.setIndent(10)
+        font = self.right_panel_title.font()
         font.setPointSize(14)
-        right_label.setFont(font)
-        right_layout.addWidget(right_label)
+        self.right_panel_title.setFont(font)
+        right_layout.addWidget(self.right_panel_title)
 
         # Create resource view widget
         self.input_view = InputView(error_callback=self._show_error)
-        right_layout.addWidget(self.input_view)
+        self.input_view.inputs_complete_changed.connect(self._update_verify_button_state)
 
-        # Property selection widget
-        properties_label = QLabel("Properties and Variables")
-        properties_label.setAlignment(Qt.AlignmentFlag.AlignLeft)
-        properties_label.setIndent(10)
-        font = properties_label.font()
-        font.setPointSize(14)
-        properties_label.setFont(font)
-        right_layout.addWidget(properties_label)
+        # Build stacked right panel so we can swap Input and Errors views.
+        self.right_panel_stack = QStackedWidget()
 
-        self.property_view = PropertyView()
-        right_layout.addWidget(self.property_view)
-        
+        self.input_panel = QWidget()
+        input_panel_layout = QVBoxLayout(self.input_panel)
+        input_panel_layout.setContentsMargins(0, 0, 0, 0)
+        input_panel_layout.addWidget(self.input_view)
+
+        self.errors_panel = QWidget()
+        errors_panel_layout = QVBoxLayout(self.errors_panel)
+        errors_panel_layout.setContentsMargins(0, 0, 0, 0)
+        self.errors_list = QListWidget()
+        self.errors_list.setWordWrap(True)
+        self.errors_list.setAlternatingRowColors(True)
+        self.errors_list.setSelectionMode(QListWidget.SelectionMode.NoSelection)
+        self.errors_list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.errors_list.setStyleSheet(
+            "QListWidget {"
+            "  border: 1px solid #d9a3a3;"
+            "  border-radius: 6px;"
+            "  background: #fff7f7;"
+            "}"
+            "QListWidget::item {"
+            "  border-bottom: 1px solid #efd3d3;"
+            "  padding: 8px;"
+            "}"
+        )
+        errors_panel_layout.addWidget(self.errors_list)
+
+        self.right_panel_stack.addWidget(self.input_panel)
+        self.right_panel_stack.addWidget(self.errors_panel)
+        self.right_panel_stack.setCurrentWidget(self.input_panel)
+        right_layout.addWidget(self.right_panel_stack)
+
         # Create output box
         self.query_tab = VerificationTab()
         output_layout.addWidget(self.query_tab)
@@ -285,26 +302,9 @@ class VehicleGUI(QMainWindow):
         self.status_bar.addPermanentWidget(sep_vse_verifier)
         
         self.vehicle_version_label = QLabel(f"Vehicle Version: {VERSION}")
-        self.vehicle_version_label.setContentsMargins(0, 0, 0, 0)
+        self.vehicle_version_label.setContentsMargins(0, 0, 5, 0)
         self.status_bar.addPermanentWidget(self.vehicle_version_label)
 
-        # Separator between version and verifier
-        sep_verifier = QFrame()
-        sep_verifier.setFrameShape(QFrame.Shape.VLine)
-        sep_verifier.setFrameShadow(QFrame.Shadow.Sunken)
-        self.status_bar.addPermanentWidget(sep_verifier)
-
-        # Verifier dropdown
-        self.verifier_dropdown = QComboBox()
-        self.verifier_dropdown.setMinimumWidth(150)
-        self.verifier_dropdown.setMaximumWidth(200)
-        self.verifier_dropdown.currentTextChanged.connect(self._on_verifier_selected)
-        self.status_bar.addPermanentWidget(self.verifier_dropdown)
-        self.verifier_paths = set() 
-
-        # Populate verifier dropdown
-        self._populate_verifier_dropdown()
-        
         # Connect cursor movements to update the position indicator
         self.editor.cursorPositionChanged.connect(self.update_cursor_position)
 
@@ -317,7 +317,9 @@ class VehicleGUI(QMainWindow):
         self.status_bar.showMessage("New file created", 3000)
         self.vcl_path = None
         self.vcl_bindings.clear()
+        self.verifier_options_dialog.reset_selected_properties_state()
         self.input_view.clear_input_boxes()
+        self._update_verify_button_state()
 
     def open_file(self):
         file_path, _ = QFileDialog.getOpenFileName(
@@ -333,15 +335,20 @@ class VehicleGUI(QMainWindow):
 
             if not self.is_valid_vcl():
                 return
-            self.input_view.load_inputs(self.vcl_bindings)               # Regenerate resource inputs and properties
+            # Regenerate resource inputs and properties
+            self.input_view.load_inputs(self.vcl_bindings)               
+            self._update_verify_button_state()
 
         except Exception as e: 
             QMessageBox.critical(self, "Open File Error", f"Could not open file: {e}")
             self.file_path_label.setText("Error opening file")
-            self.input_view.clear_input_boxes()         # Clear resources if file fails to load
+            # Clear resources if file fails to load
+            self.input_view.clear_input_boxes()         
+            self._update_verify_button_state()
 
-        # Load properties
-        self.regenerate_properties()
+        # Load available properties and preserve current selection where possible
+        properties = self.vcl_bindings.properties()
+        self.verifier_options_dialog.set_properties(properties)
     
     def save_file(self):
         current_file_path = self.vcl_path
@@ -373,8 +380,9 @@ class VehicleGUI(QMainWindow):
         
         # Regenerate input boxes and properties
         self.regenerate_input_boxes()
-        selected_properties = self.property_view.selected_properties()
-        self.regenerate_properties(selected_properties)
+        properties = self.vcl_bindings.properties()
+        self.verifier_options_dialog.set_properties(properties)
+        self._update_verify_button_state()
         
         return True                            
 
@@ -387,68 +395,24 @@ class VehicleGUI(QMainWindow):
             
             reply = QMessageBox.question(
                 self, "Save File", msg,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No | QMessageBox.StandardButton.Cancel
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Yes,
             )
             return reply == QMessageBox.StandardButton.Yes and self.save_file()
         return self.save_file()
     
     # --- Verifier Management ---
 
-    def load_verifier_from_file(self):
-        file_path, _ = QFileDialog.getOpenFileName(
-            self, "Select Marabou Verifier", "", "Marabou Verifier (Marabou*);;All Files (*)"
-        )
-        if not file_path:
-            return
-        
-        if file_path not in self.verifier_paths:
-            insert_index = self.verifier_dropdown.count() - 1
-            self.verifier_dropdown.insertItem(insert_index, file_path)
-        
-        self.verifier_paths.add(file_path)
-        self.verifier_dropdown.setCurrentText(file_path)
-        self._set_verifier_path(file_path)
+    def _choose_verifier_for_verification(self) -> tuple[str, list[str]] | None:
+        """Open the verifier picker popup and return verifier path and selected properties."""
+        properties = self.vcl_bindings.properties()
+        self.verifier_options_dialog.sync_state(self.selected_verifier_path, properties)
 
+        if self.verifier_options_dialog.exec() != int(QDialog.DialogCode.Accepted):
+            return None
 
-    def _populate_verifier_dropdown(self):
-        """Populate the verifier dropdown with detected verifiers."""
-        self.verifier_dropdown.clear()
-        verifier_name = "Marabou"
-
-        paths = which_all(verifier_name)
-        
-        for path in paths:
-            self.verifier_dropdown.addItem(path)
-            self.verifier_paths.add(path)
-
-        # Add option to load from path
-        self.verifier_dropdown.addItem("Load from Path...")
-        
-        # If verifiers found, set the first one as default
-        if self.verifier_paths:
-            first_verifier_path = self.verifier_paths.pop()
-            self.verifier_dropdown.setCurrentText(first_verifier_path)
-            self._set_verifier_path(first_verifier_path)
-        else:
-            self.verifier_dropdown.setCurrentText("No Verifier Set")
-            self.verify_button.setEnabled(False)
-
-
-    def _on_verifier_selected(self, text: str):
-        """Handle verifier selection from dropdown."""
-        if text == "No Verifier Set":
-            self.verify_button.setEnabled(False)
-        elif text == "Load from Path...":
-            self.load_verifier_from_file()
-        elif text in self.verifier_paths:
-            self._set_verifier_path(text)
-        else:
-            self.verifier_dropdown.setCurrentText("No Verifier Set")
-
-    def _set_verifier_path(self, path: str):
-        """Set the verifier path and update UI."""
-        self.vcl_bindings.verifier_path = path
-        self.verify_button.setEnabled(True)
+        self.selected_verifier_path = self.verifier_options_dialog.selected_verifier_path()
+        return self.selected_verifier_path, self.verifier_options_dialog.selected_properties()
 
     # --- Compilation and Verification ---
 
@@ -482,7 +446,6 @@ class VehicleGUI(QMainWindow):
             self.status_bar.clearMessage()
             self.current_operation = None
             return
-        self.verify_button.setEnabled(True)
         self.stop_button.setVisible(False)
         self.stop_button.setEnabled(False)
 
@@ -532,6 +495,7 @@ class VehicleGUI(QMainWindow):
             # Wait a moment to ensure all files are written
             QTimer.singleShot(500, self.query_tab.counter_example_tab.refresh_from_cache)
         self.current_operation = None
+        self._update_verify_button_state()
 
     def stop_current_operation(self):
         # Only stop if an operation is active
@@ -541,12 +505,18 @@ class VehicleGUI(QMainWindow):
         self.stop_event.set()
         self.stop_button.setEnabled(False)
     
-    def _start_vcl_operation(self, operation_name: str):
+    def _start_vcl_operation(
+        self,
+        operation_name: str,
+        verifier_path: str | None = None,
+        selected_properties: list[str] | None = None,
+        skip_save_check: bool = False,
+    ):
         """Common logic to start a VCL verify operation."""
         # Reset error state for new operation
         self._error_shown = False
 
-        if not self.save_before_operation():
+        if not skip_save_check and not self.save_before_operation():
             return
 
         self.input_view.assign_inputs(self.vcl_bindings)
@@ -556,8 +526,7 @@ class VehicleGUI(QMainWindow):
             return
         
         if operation_name == "verify":
-            selected_properties = self.property_view.selected_properties()
-            self.vcl_bindings.set_properties(selected_properties)
+            selected_properties = selected_properties or []
             if not selected_properties:
                 QMessageBox.warning(self, "No Properties Selected", "Please select at least one property to verify.")
                 return
@@ -586,7 +555,12 @@ class VehicleGUI(QMainWindow):
             self.property_total_queries = 0
             self.property_completed_queries = 0
             self.progress_bar.reset()
-            operation = functools.partial(self.vcl_bindings.verify, stop_event=self.stop_event)
+            operation = functools.partial(
+                self.vcl_bindings.verify,
+                verifier_path=verifier_path,
+                properties=selected_properties,
+                stop_event=self.stop_event,
+            )
         else:
             return
         # Create and start worker
@@ -599,56 +573,77 @@ class VehicleGUI(QMainWindow):
         self.thread_pool.start(worker)
 
     def verify_spec(self):
-        if not self.vcl_bindings.verifier_path:
-            QMessageBox.warning(self, "Verification Error", "Please set the verifier path first.")
+        if not self.save_before_operation():
             return
-        self._start_vcl_operation("verify")
+        verify_options = self._choose_verifier_for_verification()
+        if not verify_options:
+            return
+        verifier_path, selected_properties = verify_options
+        self._start_vcl_operation(
+            "verify",
+            verifier_path=verifier_path,
+            selected_properties=selected_properties,
+            skip_save_check=True,
+        )
 
     # --- Resource Management ---
-
-    def show_version(self):
-        QMessageBox.information(self, "Version", f"Current version: {VERSION}")
 
     def regenerate_input_boxes(self):
         """Regenerate input boxes, preserving any already-set values."""
         self.input_view.load_inputs(self.vcl_bindings)
 
-    def regenerate_properties(self, selected_properties=None):
-        """Regenerate property selector, preserving any previously selected values."""
-        try:
-            properties = self.vcl_bindings.properties()
-            self.property_view.load_properties(properties)
-
-            if selected_properties is not None:
-                for prop_name, prop_widget in self.property_view.property_items:
-                    # By default, all items are checked. Uncheck those not in selected_properties
-                    if prop_name not in selected_properties:
-                        prop_widget.set_checked(False)
-        except Exception as e:
-            tb_str = traceback.format_exc()
-            # Use common error handler to log and display errors
-            self._show_error(f"Error loading properties: {e}\n{tb_str}")
+    def _update_verify_button_state(self):
+        """Enable Verify only when all inputs are loaded and no operation is running."""
+        can_verify = (
+            self.current_operation is None
+            and self.vcl_path is not None
+            and self.input_view.all_inputs_loaded()
+        )
+        self.verify_button.setEnabled(can_verify)
 
     # --- Type Checking ---
 
     def is_valid_vcl(self):
+        # Reset per-check dialog guard so repeated saves can surface errors again.
+        self._error_shown = False
         # Clear previous editor errors
         self.editor.clear_errors()
         errors = self.vcl_bindings.type_check()
+
         if errors:
-            # Show type check errors in a dialog
-            msgs = []
-            for error in errors:
-                msgs.append(f"Problem: {error['problem']}")
-                msgs.append(f"Fix: {error['fix']}")
-                prov = error.get('provenance', {}).get('contents')
-                if prov:
-                    msgs.append(f"Provenance: {prov}")
-            # Display type check errors in console using common error handler
-            self._show_error(f"Type Check Errors\n" + "\n".join(msgs))
+            errors_list = []
+            for idx, error in enumerate(errors, start=1):
+                lines = [
+                    f"Error {idx}",
+                    f"Problem: {error.get('problem', 'Unknown problem')}",
+                    f"Fix: {error.get('fix', 'No suggested fix available')}",
+                ]
+                provenance = error.get('provenance')
+                if provenance:
+                    lines.append(f"Location: {provenance.get('contents')}")
+                errors_list.append("\n".join(lines))
+
+            self._show_errors_panel(errors_list)
+
+            # Keep type-check errors in the Errors panel and editor highlights.
+            self.status_bar.showMessage("Type errors found. See the Errors panel.", 5000)
+            self.append_to_log("Type Check Errors\n" + "\n".join(errors_list))
             self.editor.add_errors(errors)
             return False
+        
+        self._show_input_panel()
         return True
+
+    def _show_input_panel(self):
+        self.right_panel_title.setText("Input")
+        self.right_panel_stack.setCurrentWidget(self.input_panel)
+
+    def _show_errors_panel(self, errors_list: list[dict]):
+        self.right_panel_title.setText("Errors")
+        self.errors_list.clear()
+        for error in errors_list:
+            self.errors_list.addItem(error)
+        self.right_panel_stack.setCurrentWidget(self.errors_panel)
 
     # --- Utility Methods ---
 
@@ -656,8 +651,10 @@ class VehicleGUI(QMainWindow):
         self.vcl_bindings.clear() # Clear any old bindings/data
         self.vcl_bindings.vcl_path = path
         self.vcl_path = path
+        self.verifier_options_dialog.reset_selected_properties_state()
         self.file_path_label.setText(f"File: {os.path.basename(path)}")
         self.query_tab.clear() # Clear previous output for new file
+        self._update_verify_button_state()
 
     def update_cursor_position(self):
         cursor = self.editor.textCursor()
@@ -702,11 +699,11 @@ class VehicleGUI(QMainWindow):
         self.status_bar.clearMessage()
         self._error_shown = True
         self.stop_current_operation()
-        self.verify_button.setEnabled(True)
         self.stop_button.setVisible(False)
         self.stop_button.setEnabled(False)
         self.progress_bar.setVisible(False)
         self.current_operation = None
+        self._update_verify_button_state()
 
     def _process_json_chunk(self, chunk: str):
         """Accumulate and parse complete JSON objects from chunked output."""

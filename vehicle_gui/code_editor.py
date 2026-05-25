@@ -20,9 +20,11 @@ class ExtendedSyntaxHighlight(CodeSyntaxHighlight):
     def set_errors(self, errors: list[dict]):
         """Set the list of errors to highlight"""
         self.line_errors.clear()
-        for err in  errors:
-            line = err["provenance"]["contents"][0]
-            self.line_errors[line].append(err)
+        for err in errors:
+            provenance = err["provenance"]
+            if provenance:
+                line = provenance["contents"][0]
+                self.line_errors[line].append(err)
         self.rehighlight()
 
     def highlightBlock(self, text):

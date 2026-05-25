@@ -1,19 +1,16 @@
-from pathlib import Path
-from typing import Any
-
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QComboBox, QLineEdit, QCheckBox, QFrame, QScrollArea
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QCheckBox, QFrame, QScrollArea
 from PyQt6.QtCore import Qt, pyqtSignal
-from vehicle_lang.list import Property
+from vehicle_lang.list import Property, QuantifiedVariableSummary
 
 
-class PropertyBox(QFrame):
-    """Widget representing a single property with its variables."""
+class SelectionBox(QFrame):
+    """Widget representing a single selectable item."""
     
-    property_toggled = pyqtSignal(str, bool)  # property_name, checked
+    item_toggled = pyqtSignal(str, bool)
     
-    def __init__(self, prop_data: Property, parent: QWidget | None = None):
+    def __init__(self, item_name: str, item_type: str, parent: QWidget | None = None):
         super().__init__(parent)
-        self.prop_data = prop_data
+        self.item_name = item_name
         self.setFrameStyle(QFrame.Shape.Box)
         self.setLineWidth(1)
         
@@ -21,43 +18,38 @@ class PropertyBox(QFrame):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
         
-        # Property checkbox and label
-        prop_layout = QHBoxLayout()
-        self.prop_checkbox = QCheckBox()
-        self.prop_checkbox.setChecked(True)
-        self.prop_checkbox.stateChanged.connect(self._on_property_toggled)
+        item_layout = QHBoxLayout()
+        self.item_checkbox = QCheckBox()
+        self.item_checkbox.setChecked(True)
+        self.item_checkbox.stateChanged.connect(self._on_item_toggled)
         
-        prop_label = QLabel(
-            f"{prop_data.summary.sharedData.name} : {prop_data.summary.sharedData.typeText}"
-        )
-        prop_label.setWordWrap(True)
-        prop_layout.addWidget(self.prop_checkbox)
-        prop_layout.addWidget(prop_label, 1)
-        prop_layout.addStretch()
-        layout.addLayout(prop_layout)
+        item_label = QLabel(f"{item_name} : {item_type}")
+        item_label.setWordWrap(True)
+        item_layout.addWidget(self.item_checkbox)
+        item_layout.addWidget(item_label, 1)
+        item_layout.addStretch()
+        layout.addLayout(item_layout)
 
         self.setLayout(layout)
     
-    def _on_property_toggled(self, state):
+    def _on_item_toggled(self, state):
         checked = state == Qt.CheckState.Checked
-        self.property_toggled.emit(self.prop_data.summary.sharedData.name, checked)
+        self.item_toggled.emit(self.item_name, checked)
     
     def is_checked(self):
-        return self.prop_checkbox.isChecked()
+        return self.item_checkbox.isChecked()
     
     def set_checked(self, checked):
-        self.prop_checkbox.setChecked(checked)
+        self.item_checkbox.setChecked(checked)
 
 
-class PropertyView(QWidget):
-    selection_changed = pyqtSignal(list)  # list of selected property ids
+class SelectionView(QWidget):
+    selection_changed = pyqtSignal(list)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._properties: list[Property] = []
-        self.property_widgets: dict[str, PropertyBox] = {}
+        self.item_widgets: dict[str, SelectionBox] = {}
         
-        # Create scrollable area for properties
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -84,37 +76,33 @@ class PropertyView(QWidget):
         layout.addLayout(btn_row)
         layout.addWidget(self.scroll_area)
 
-    def load_properties(self, props: list[Property]) -> None:
-        """
-        Loads a list of vehicle property entities into the widget.
-        """
-        self._properties = props
-        self.property_widgets = {}
-        
-        # Clear existing widgets
+    def load_items(self, items: list[tuple[str, str]]) -> None:
+        self.item_widgets = {}
+
         while self.content_layout.count():
             item = self.content_layout.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
-        
-        # Create property widgets
-        for prop in props:
-            prop_widget = PropertyBox(prop, self)
-            prop_widget.property_toggled.connect(self._on_property_toggled)
-            self.content_layout.addWidget(prop_widget)
-            self.property_widgets[prop.summary.sharedData.name] = prop_widget
-        
-        self._update_status()
-        self._emit_selection()
-    
-    def _on_property_toggled(self, prop_name, checked):
-        """Handle when a property checkbox is toggled."""
+
+        for item_name, item_type in items:
+            item_widget = SelectionBox(item_name, item_type, self)
+            item_widget.item_toggled.connect(self._on_item_toggled)
+            self.content_layout.addWidget(item_widget)
+            self.item_widgets[item_name] = item_widget
+
         self._update_status()
         self._emit_selection()
 
-    def selected_properties(self):
-        """Return list of selected property names"""
-        return [name for name, widget in self.property_widgets.items() if widget.is_checked()]
+    def selected_items(self):
+        return [name for name, widget in self.item_widgets.items() if widget.is_checked()]
+
+    def clear_items(self):
+        self.load_items([])
+
+    def _on_item_toggled(self, item_name, checked):
+        del item_name, checked
+        self._update_status()
+        self._emit_selection()
 
     def select_all(self):
         self._set_all(True)
@@ -123,20 +111,68 @@ class PropertyView(QWidget):
         self._set_all(False)
 
     def _set_all(self, checked):
-        for widget in self.property_widgets.values():
+        for widget in self.item_widgets.values():
             widget.set_checked(checked)
         self._update_status()
         self._emit_selection()
 
     def _emit_selection(self):
         self._update_status()
-        self.selection_changed.emit(self.selected_properties())
+        self.selection_changed.emit(self.selected_items())
 
     def _update_status(self):
-        total = len(self.property_widgets)
-        selected = len(self.selected_properties())
+        total = len(self.item_widgets)
+        selected = len(self.selected_items())
         self.status_label.setText(f"{selected} / {total} selected")
+
+    @property
+    def item_entries(self):
+        return [(name, widget) for name, widget in self.item_widgets.items()]
+
+
+class PropertyView(SelectionView):
+    selection_changed = pyqtSignal(list)  # list of selected property ids
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._properties: list[Property] = []
+
+    def load_properties(self, props: list[Property]) -> None:
+        self._properties = props
+        self.load_items([
+            (prop.summary.sharedData.name, prop.summary.sharedData.typeText)
+            for prop in props
+        ])
+
+    def selected_properties(self):
+        return self.selected_items()
+
+    @property
+    def properties(self) -> list[Property]:
+        return list(self._properties)
     
     @property
     def property_items(self):
-        return [(name, widget) for name, widget in self.property_widgets.items()]
+        return self.item_entries
+
+
+class VariableView(SelectionView):
+    selection_changed = pyqtSignal(list)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._variables: list[QuantifiedVariableSummary] = []
+
+    def load_variables(self, variables: list[QuantifiedVariableSummary]) -> None:
+        self._variables = variables
+        self.load_items([
+            (variable.sharedData.name, variable.sharedData.typeText)
+            for variable in variables
+        ])
+
+    def selected_variables(self):
+        return self.selected_items()
+
+    @property
+    def variable_items(self):
+        return self.item_entries
