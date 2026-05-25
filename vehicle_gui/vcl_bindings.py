@@ -51,14 +51,19 @@ class Runner:
 			stdout=asyncio.subprocess.PIPE,
 			stderr=asyncio.subprocess.PIPE
 		)
+		stderr_buffer = ""
 
 		async def stream_output(stream, tag):
+			nonlocal stderr_buffer
 			while True:
 				data_chunk = await stream.read(4096)
 				if not data_chunk:
 					break
 				decoded = data_chunk.decode(errors="replace")
-				line_reader(tag, decoded)
+				if tag == "stderr":
+					stderr_buffer += decoded
+				else:
+					line_reader(tag, decoded)
 
 		async def watch_stop():
 			while True:
@@ -77,6 +82,8 @@ class Runner:
 		await asyncio.wait([stdout_task, stderr_task, stop_task], return_when=asyncio.FIRST_COMPLETED)
 
 		exit_code = await process.wait()
+		if stderr_buffer:
+			line_reader("stderr", stderr_buffer)
 		finish_fn(exit_code)
 
 	def run_sync(self, command: str, *args: str, **kwargs: str) -> str:
@@ -94,23 +101,6 @@ class VCLBindings:
 		self._parameters = {}
 		self._properties = []
 
-	def compile(self, callback_fn: Callable, finish_fn: Callable, stop_event: asyncio.Event):
-		"""Compile a VCL specification"""
-		runner = Runner(
-			command="compile queries", 
-			specification=self._vcl_path, 
-			network=self._networks,
-			dataset=self._datasets,
-			parameter=self._parameters,
-			target="MarabouQueries",
-			output=CACHE_DIR,
-		)
-		asyncio.run(runner.run(
-			line_reader=callback_fn, 
-			finish_fn=finish_fn,
-			stop_event=stop_event,
-		))
-	
 	def verify(self, callback_fn: Callable, finish_fn: Callable, stop_event: asyncio.Event):	
 		"""Verify a VCL specification"""	
 		runner = Runner(

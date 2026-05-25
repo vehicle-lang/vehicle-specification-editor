@@ -48,6 +48,10 @@ class Block:
         """Return the width for this block type"""
         # Default width - subclasses can override
         return dim.BLOCK_BASE_WIDTH
+
+    def get_graph_title(self):
+        """Return the title used for graph rendering."""
+        return self.title
     
     def update_edges(self):
         """Update connected edges when block moves"""

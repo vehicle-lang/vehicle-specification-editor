@@ -9,14 +9,14 @@ that creates verification graphs from data.
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPen, QColor, QBrush
 
-from .blocks import PropertyBlock, WitnessBlock, QueryBlock, PropertyQuantifier, Status, AndBlock, OrBlock
+from .blocks import PropertyBlock, WitnessBlock, QueryBlock, PropertyQuantifier, Status, AndBlock, OrBlock, NotBlock
 from ..base_types import Scene, Socket
 from ..graphics.graphics_view import GraphicsView
 from ..graphics.block_graphics import BlockGraphics
 from ..graphics.socket_graphics import SocketGraphics
 from ..graphics.edge_graphics import BezierEdgeGraphics
 from ..base_types import SocketType
-import vehicle_gui.query_view.styling.dimension as dim
+import vehicle_gui.verification_view.styling.dimension as dim
 
 
 class VerificationWorkflow:
@@ -51,6 +51,31 @@ class VerificationWorkflow:
     
     def add_query(self, id, parent_block, query_path, is_negated=False):
         """Add a query block connected to a property with hierarchical positioning"""
+        if is_negated:
+            not_y = parent_block.y + dim.VERTICAL_SPACING
+            not_block = NotBlock(parent_block)
+            self._setup_block(not_block, 0, not_y, [SocketType.INPUT, SocketType.OUTPUT])
+
+            parent_block.children.append(not_block)
+
+            self._create_block_graphics(not_block)
+            self._create_edge_graphics(parent_block, not_block)
+
+            query_y = not_block.y + dim.VERTICAL_SPACING
+            query_block = QueryBlock(id, not_block, query_path, is_negated)
+            self._setup_block(query_block, 0, query_y, [SocketType.INPUT, SocketType.OUTPUT])
+
+            not_block.children.append(query_block)
+
+            self._create_block_graphics(query_block)
+            self._create_edge_graphics(not_block, query_block)
+
+            self._position_children_centered(not_block)
+            self._position_children_centered(parent_block)
+            not_block.update_edges()
+            query_block.update_edges()
+            return query_block
+
         # Set query Y coordinate (X will be set by centering logic)
         query_y = parent_block.y + dim.VERTICAL_SPACING
 

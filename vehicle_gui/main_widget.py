@@ -17,11 +17,10 @@ import math
 
 from vehicle_gui.code_editor import CodeEditor
 from vehicle_gui.vcl_bindings import VCLBindings
-from vehicle_gui.query_view.query_tab import QueryTab
+from vehicle_gui.verification_view.query_tab import VerificationTab
 from vehicle_gui.counter_example_view.counter_example_tab import CounterExampleTab
 from vehicle_gui.resource_view.input_view import InputView
 from vehicle_gui.resource_view.property_view import PropertyView
-from vehicle_gui.vcl_bindings import CACHE_DIR
 from vehicle_gui.util import which_all
 
 from vehicle_gui.counter_example_view.counter_example_tab import decode_counter_examples
@@ -84,7 +83,7 @@ class VehicleGUI(QMainWindow):
         self.verifier_paths = {}  # Store mapping of verifier display names to paths
         self.setWindowTitle("Vehicle GUI")
         self.setGeometry(100, 100, 1400, 800)
-        self.current_operation = None  # Tracks 'compile' or 'verify'
+        self.current_operation = None  # Tracks 'verify'
         # Buffer for incoming JSON chunks and per-property progress tracking
         self._json_buffer = ""
         self.current_property_name = ""
@@ -123,11 +122,6 @@ class VehicleGUI(QMainWindow):
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         file_toolbar.addWidget(spacer)
-
-        # Add compile, and verify buttons
-        self.compile_button = QPushButton(QIcon.fromTheme("scanner"), "Compile")
-        self.compile_button.clicked.connect(self.compile_spec)
-        file_toolbar.addWidget(self.compile_button)
 
         self.verify_button = QPushButton(QIcon.fromTheme("media-playback-start"), "Verify")
         self.verify_button.clicked.connect(self.verify_spec)
@@ -219,7 +213,7 @@ class VehicleGUI(QMainWindow):
         right_layout.addWidget(self.property_view)
         
         # Create output box
-        self.query_tab = QueryTab()
+        self.query_tab = VerificationTab()
         output_layout.addWidget(self.query_tab)
 
         # Set size policy for output box
@@ -488,7 +482,6 @@ class VehicleGUI(QMainWindow):
             self.status_bar.clearMessage()
             self.current_operation = None
             return
-        self.compile_button.setEnabled(True)
         self.verify_button.setEnabled(True)
         self.stop_button.setVisible(False)
         self.stop_button.setEnabled(False)
@@ -537,7 +530,7 @@ class VehicleGUI(QMainWindow):
         self.query_tab.refresh_properties()
         if self.current_operation == "verify":
             # Wait a moment to ensure all files are written
-            QTimer.singleShot(500, self.counter_example_tab.refresh_from_cache)
+            QTimer.singleShot(500, self.query_tab.counter_example_tab.refresh_from_cache)
         self.current_operation = None
 
     def stop_current_operation(self):
@@ -549,7 +542,7 @@ class VehicleGUI(QMainWindow):
         self.stop_button.setEnabled(False)
     
     def _start_vcl_operation(self, operation_name: str):
-        """Common logic to start a VCL compile or verify operation."""
+        """Common logic to start a VCL verify operation."""
         # Reset error state for new operation
         self._error_shown = False
 
@@ -576,7 +569,6 @@ class VehicleGUI(QMainWindow):
             self.progress_bar.setMaximum(0)
 
         self.status_bar.showMessage(f"Performing {operation_name.capitalize()}... Please wait.", 0)
-        self.compile_button.setEnabled(False)
         self.verify_button.setEnabled(False)
         self.stop_button.setEnabled(True)
         self.current_operation = operation_name
@@ -587,9 +579,7 @@ class VehicleGUI(QMainWindow):
         self.stop_event.clear()  # Clear any previous stop signal
 
         # Set up the operation callback and reset progress for verify
-        if operation_name == "compile":
-            operation = functools.partial(self.vcl_bindings.compile, stop_event=self.stop_event)
-        elif operation_name == "verify":
+        if operation_name == "verify":
             # Reset per-property progress tracking
             self._json_buffer = ""
             self.current_property_name = ""
@@ -608,27 +598,7 @@ class VehicleGUI(QMainWindow):
         )
         self.thread_pool.start(worker)
 
-    def compile_spec(self):
-        # Recursively clear cache directory
-        for root, _, files in os.walk(CACHE_DIR, topdown=False):
-            for name in files:
-                try:
-                    os.remove(os.path.join(root, name))
-                except Exception as e:
-                    self.append_to_problems(f"Error clearing cache file {name}: {e}")
-        self._start_vcl_operation("compile")
-
     def verify_spec(self):
-        self.compile_spec()  # Always compile before verify
-        if self.current_operation is None:
-            return
-        # Wait for compilation to finish
-        while self.current_operation == "compile":
-            QApplication.processEvents()
-
-        # Abort verify if compile error occurred
-        if self._error_shown:
-            return
         if not self.vcl_bindings.verifier_path:
             QMessageBox.warning(self, "Verification Error", "Please set the verifier path first.")
             return
@@ -732,7 +702,6 @@ class VehicleGUI(QMainWindow):
         self.status_bar.clearMessage()
         self._error_shown = True
         self.stop_current_operation()
-        self.compile_button.setEnabled(True)
         self.verify_button.setEnabled(True)
         self.stop_button.setVisible(False)
         self.stop_button.setEnabled(False)

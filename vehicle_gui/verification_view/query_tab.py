@@ -6,11 +6,12 @@ from PyQt6.QtCore import pyqtSignal, Qt
 from pathlib import Path
 
 from vehicle_gui.counter_example_view.counter_example_tab import CounterExampleTab
-from vehicle_gui.query_view.verification.blocks import Status, PropertyQuantifier
-from vehicle_gui.query_view.graphics.block_graphics import BlockGraphics
-from vehicle_gui.query_view.graphics.graphics_scene import GraphicsScene
-from vehicle_gui.query_view.graphics.graphics_view import GraphicsView
-from vehicle_gui.query_view.verification import VerificationWorkflow
+from vehicle_gui.verification_view.verification.blocks import QueryBlock
+from vehicle_gui.verification_view.verification.blocks import Status, PropertyQuantifier
+from vehicle_gui.verification_view.graphics.block_graphics import BlockGraphics
+from vehicle_gui.verification_view.graphics.graphics_scene import GraphicsScene
+from vehicle_gui.verification_view.graphics.graphics_view import GraphicsView
+from vehicle_gui.verification_view.verification import VerificationWorkflow
 from vehicle_gui.vcl_bindings import CACHE_DIR
 
 
@@ -91,7 +92,7 @@ class PropertyLoader:
                 self.workflow_generator.add_query(self.global_query_id, parent_block, query_path, is_negated=negated)
 
 
-class QueryTab(QTabWidget):
+class VerificationTab(QTabWidget):
     """Verification node editor widget with property dropdown navigation"""
     property_changed = pyqtSignal(str)
     
@@ -110,23 +111,24 @@ class QueryTab(QTabWidget):
         self.property_loader = PropertyLoader(self.workflow_generator)
         
         # Create and add workflow tab
-        self._workflow_widget = self._create_workflow_widget()
+        self._workflow_widget = self._create_query_widget()
         self.addTab(self._workflow_widget, "Queries")
         
         # Create counterexample tab and set as results widget for workflow
         self.counter_example_tab = CounterExampleTab()
         self.addTab(self.counter_example_tab, "Results")
 
-          # Ensure the workflow tab is selected
+        # Ensure the workflow tab is selected
         self.setCurrentIndex(0)
 
         # Connect signals and load initial property
+        self.graphics_scene.selectionChanged.connect(self._on_selection_changed)
         BlockGraphics.signals.query_double_clicked.connect(self._on_query_double_clicked)
         self._populate_property_dropdown()
         self._load_current_property()
 
         
-    def _create_workflow_widget(self):
+    def _create_query_widget(self):
         """Create workflow widget with property dropdown + split editor pane."""
         widget = QWidget()
         layout = QVBoxLayout(widget)
@@ -153,15 +155,18 @@ class QueryTab(QTabWidget):
         left_layout.addWidget(self.graphics_view)
         left.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
 
-        # Right side: editor tabs for opened query files
+        # Right side: single query text view
         self._editor_tabs = QTabWidget()
-        self._editor_tabs.hide() 
         self._editor_tabs.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+
+        self._query_editor = QTextEdit()
+        self._query_editor.setReadOnly(True)
+        self._editor_tabs.addTab(self._query_editor, "Query")
 
         self._splitter.addWidget(left)
         self._splitter.addWidget(self._editor_tabs)
 
-        self._splitter.setSizes([800, 0])
+        self._splitter.setSizes([800, 400])
 
         layout.addWidget(self._splitter)
         layout.setContentsMargins(10, 10, 10, 10)
@@ -192,32 +197,58 @@ class QueryTab(QTabWidget):
         property_name = self.property_dropdown.currentText()
         if property_name and property_name != "No properties found":
             self.property_loader.load_property(property_name, self.cache_location)
+            self._show_first_query()
     
     def _on_query_double_clicked(self, file_path: str, tab_title: str):
-        """Handle query double-click by opening file in new tab"""
+        """Handle query double-click by showing the query text"""
+        self._show_query_from_file(file_path, tab_title)
+
+    def _on_selection_changed(self):
+        """Show the selected query when a query block is single-clicked."""
+        selected_query = self._selected_query_block()
+        if selected_query:
+            tab_title = f"{selected_query.block_ref.title} - {selected_query.block_ref.path.split('/')[-1]}"
+            self._show_query_from_file(selected_query.block_ref.path, tab_title)
+
+    def _selected_query_block(self):
+        """Return the selected query block, if any."""
+        for item in self.graphics_scene.selectedItems():
+            block = getattr(item, "block_ref", None)
+            if isinstance(block, QueryBlock):
+                return item
+        return None
+
+    def _show_query_from_file(self, file_path: str, tab_title: str):
+        """Load query text from file into the persistent RHS editor."""
         try:
             with open(file_path, 'r', encoding='utf-8') as file:
                 content = file.read()
-            self.add_text_tab(tab_title, content)
+            self._set_query_text(tab_title, content)
         except Exception as e:
             error_content = f"Error reading query file: {file_path}\n\nError: {str(e)}"
-            self.add_text_tab(f"Error - {tab_title}", error_content)
+            self._set_query_text(f"Error - {tab_title}", error_content)
+
+    def _show_first_query(self):
+        """Display the first query in the current workflow, if one exists."""
+        query_blocks = [block for block in self.workflow_generator.scene.blocks.values() if isinstance(block, QueryBlock)]
+        if not query_blocks:
+            self._set_query_text("Query", "No queries available")
+            return
+
+        query_block = query_blocks[0]
+        tab_title = f"{query_block.title} - {query_block.path.split('/')[-1]}"
+        self._show_query_from_file(query_block.path, tab_title)
+
+    def _set_query_text(self, title: str, text: str):
+        """Update the persistent query editor tab."""
+        self._query_editor.setPlainText(text)
+        self._editor_tabs.setTabText(0, title)
     
     def add_text_tab(self, title: str, text: str) -> int:
-        """Add a new text tab"""
-        for i in range(self._editor_tabs.count()):
-            if self._editor_tabs.tabText(i) == title:
-                self._editor_tabs.setCurrentIndex(i)
-                self._ensure_editor_visible()
-                return i
-
-        editor = QTextEdit()
-        editor.setReadOnly(True)
-        editor.setPlainText(text)
-        idx = self._editor_tabs.addTab(editor, title)
-        self._editor_tabs.setCurrentIndex(idx)
+        """Update the persistent text tab."""
+        self._set_query_text(title, text)
         self._ensure_editor_visible()
-        return idx
+        return 0
     
     def clear(self):
         """Clear workflow and text tabs"""
@@ -232,23 +263,10 @@ class QueryTab(QTabWidget):
         self._load_current_property()
     
     def _clear_text_tabs(self):
-        """Remove all right-pane editor tabs."""
-        for i in range(self._editor_tabs.count() - 1, -1, -1):
-            w = self._editor_tabs.widget(i)
-            self._editor_tabs.removeTab(i)
-            if w:
-                w.deleteLater()
-        self._collapse_editor_if_needed()
+        """Reset the right-pane editor tab to an empty state."""
+        self._set_query_text("Query", "")
+        self._ensure_editor_visible()
     
     def _ensure_editor_visible(self):
         """Show the right editor pane and give it space."""
-        if self._editor_tabs.isHidden():
-            self._editor_tabs.show()
         self._splitter.setSizes([400, 400])
-
-    def _collapse_editor_if_needed(self):
-        """Hide the right editor pane when no tabs remain."""
-        if self._editor_tabs.count() == 0:
-            self._editor_tabs.hide()
-            # Collapse everything to the left again
-            self._splitter.setSizes([800, 0])

@@ -16,8 +16,8 @@ from PyQt6.QtGui import QPen, QColor, QFont, QBrush, QPainterPath, QPainter
 from PyQt6.QtWidgets import QGraphicsItem, QWidget, QGraphicsProxyWidget, QGraphicsTextItem, QVBoxLayout, QGridLayout, \
     QHBoxLayout, QMessageBox, QStyleOptionGraphicsItem, QGraphicsSceneHoverEvent, QGraphicsSceneMouseEvent
 
-import vehicle_gui.query_view.styling.dimension as dim
-import vehicle_gui.query_view.styling.palette as palette
+import vehicle_gui.verification_view.styling.dimension as dim
+import vehicle_gui.verification_view.styling.palette as palette
 from ..verification.blocks import QueryBlock
 from ..base_types import Block
 
@@ -73,7 +73,8 @@ class BlockGraphics(QGraphicsItem):
         self.title_item.setDefaultTextColor(QColor(palette.WHITE))
         self.title_item.setFont(QFont(dim.FONT_FAMILY, dim.FONT_SIZE))
         self.title_item.setPos(dim.TITLE_PAD, 0)
-        self.title_item.setPlainText(self.block_ref.title)
+        graph_title = self.block_ref.get_graph_title() if hasattr(self.block_ref, "get_graph_title") else self.block_ref.title
+        self.title_item.setPlainText(graph_title)
         self.title_item.setTextWidth(self.width - 2 * dim.TITLE_PAD)
 
     def init_colors(self):

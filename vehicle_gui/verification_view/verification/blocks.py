@@ -12,8 +12,9 @@ from ..styling.palette import *
 
 PALETTE = {
     # [_pen_default, _pen_hovered, _pen_selected, _brush_title, _brush_background]
-    "AND":       ( [BLUE_0, BLUE_1, DARK_BLUE, BLUE_0, DARK_GREY],                  {"bg_color": BLUE_1,    "outline_color": BLUE_0} ),
-    "OR":        ( [VIOLET, VIOLET_1, BLUE, VIOLET, DARK_GREY],                     {"bg_color": VIOLET_1,  "outline_color": VIOLET} ),
+    "AND":       ( [VIOLET, VIOLET_1, BLUE, VIOLET, DARK_GREY],                     {"bg_color": VIOLET_1,    "outline_color": VIOLET} ),
+    "OR":        ( [VIOLET, VIOLET_1, BLUE, VIOLET, DARK_GREY],                     {"bg_color": VIOLET_1,    "outline_color": VIOLET} ),
+    "NOT":       ( [VIOLET, VIOLET_1, BLUE, VIOLET, DARK_GREY],                     {"bg_color": VIOLET_1,    "outline_color": VIOLET} ),
     "VERIFIED":  ( [DARK_GREEN, LIGHT_GREEN, LIGHT_GREEN, DARK_GREEN, DARK_GREY],   {"bg_color": LIGHT_GREEN, "outline_color": DARK_GREEN} ),
     "DISPROVEN": ( [DARK_RED, LIGHT_RED, LIGHT_RED, DARK_RED, DARK_GREY],           {"bg_color": LIGHT_RED,   "outline_color": DARK_RED} ),
     "UNKNOWN":   ( [DARK_ORANGE, ORANGE_1, ORANGE_0, DARK_ORANGE, DARK_GREY],       {"bg_color": ORANGE_1,    "outline_color": DARK_ORANGE} ),
@@ -57,6 +58,23 @@ class OrBlock(Block):
     def get_socket_colors(self):
         """Return socket colors for OR blocks"""
         return PALETTE["OR"][1]
+
+
+class NotBlock(Block):
+    """Block representing negation in verification properties"""
+    def __init__(self, parent=None):
+        super().__init__()
+        self.title = "NOT"
+        self.children = []
+        self.parent_ref = parent
+
+    def get_color_scheme(self):
+        """Return color scheme for NOT blocks"""
+        return PALETTE["NOT"][0]
+
+    def get_socket_colors(self):
+        """Return socket colors for NOT blocks"""
+        return PALETTE["NOT"][1]
 
 
 class AndBlock(Block):
@@ -113,7 +131,7 @@ class QueryBlock(Block):
         self.id = id
         self.parent_ref = parent
         self.path = path
-        self.title = f"Query {id}" if not is_negated else f"¬Query {id}"
+        self.title = f"Query {id}"
         self.is_negated = is_negated 
         self.verification_status = Status.UNKNOWN
     
