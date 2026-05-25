@@ -1,85 +1,84 @@
 import sys
-import json
-from vehicle_lang.error import VehicleError
-from vehicle_lang.list import list
-from typing import Union
 from pathlib import Path
+from typing import TypeAlias, Union
 
-def list_resources(specification: Union[str, Path]) -> str:
+from vehicle_lang.error import VehicleError
+from vehicle_lang.list import (
+    Dataset,
+    ListableEntity,
+    MultiProperty,
+    MultiPropertyTree,
+    Network,
+    Parameter,
+    Property,
+    QuantifiedVariableSummary,
+    SingleProperty,
+    list as list_entities,
+)
+
+ResourceEntity: TypeAlias = Network | Dataset | Parameter
+
+
+def list_resources(specification: Union[str, Path]) -> list[ResourceEntity]:
     """
     List all networks, datasets, and non-inferable parameters in the specification.
     :param specification: The path to the Vehicle specification file to list resources for.
-    :return: list of entities as JSON.
+    :return: list of structured entities.
     """
     try:
-        result = json.loads(list(specification))
-        filtered_items = []
-        for item in result:
-            item_tag = item["tag"]            
-            if item_tag == "Network" or item_tag == "Dataset" or (item_tag == "Parameter" and item["contents"]["inferable"] == False):
-                filtered_items.append(item)
-        return json.dumps(filtered_items, indent=2)
+        entities: list[ListableEntity] = list_entities(specification)
+        filtered_items: list[ResourceEntity] = []
+        for entity in entities:
+            if isinstance(entity, (Network, Dataset)):
+                filtered_items.append(entity)
+            elif isinstance(entity, Parameter) and not entity.summary.inferable:
+                filtered_items.append(entity)
+        return filtered_items
     except VehicleError as e:
         raise VehicleError(f"Error listing resources: {e}")
 
-def list_properties(specification: Union[str, Path]) -> str:
+
+def list_properties(specification: Union[str, Path]) -> list[Property]:
     """
     List all properties in specification.
     :param specification: The path to the Vehicle specification file to list resources for.
-    :return: list of entities as JSON.
+    :return: list of structured property entities.
     """
     try:
-        result = json.loads(list(specification))
-        filtered_items = []
-        for item in result:
-            item_tag = item["tag"]            
-            if item_tag == "Property":
-                filtered_items.append(item)
-        return json.dumps(filtered_items, indent=2)
+        entities: list[ListableEntity] = list_entities(specification)
+        return [entity for entity in entities if isinstance(entity, Property)]
     except VehicleError as e:
         raise VehicleError(f"Error listing resources: {e}")
 
-def get_resources_info(specification: Union[str, Path]) -> str:
-    """
-    Get resources info from the specification.
-    :param specification: The path to the Vehicle specification file to get resources info for.
-    :return: resources info.
-    """
-    try:
-        resources_json = json.loads(list_resources(specification))
-        resources_info = []
-        for item in resources_json:
-            resources_info.append({"tag": item["tag"], "name": item["contents"]["sharedData"]["name"], "typeText": item["contents"]["sharedData"]["typeText"]})
-        return json.dumps(resources_info, indent=2)
-    except VehicleError as e:
-        raise VehicleError(f"Error getting resources info: {e}")
 
-def get_properties_info(specification: Union[str, Path]) -> str:
-    """
-    Get properties info from the specification.
-    :param specification: The path to the Vehicle specification file to get properties info for.
-    :return: properties info.
-    """
-    try:
-        properties_json = json.loads(list_properties(specification))
-        properties_info = []
-        for item in properties_json:
-            quantified_var_names = [var["sharedData"]["name"] for var in item["contents"]["quantifiedVariables"]]
-            properties_info.append({"name": item["contents"]["sharedData"]["name"], 
-                                    "quantifiedVariablesInfo": quantified_var_names,
-                                    "type": item["contents"]["sharedData"]["typeText"]})
-        return json.dumps(properties_info, indent=2)
-    except VehicleError as e:
-        raise VehicleError(f"Error getting properties info: {e}")
+def list_quantified_variables(
+    tree: MultiPropertyTree[list[QuantifiedVariableSummary]] | None,
+) -> list[QuantifiedVariableSummary]:
+    """Collect quantified variable summaries from property subcomponents."""
+    if tree is None:
+        return []
+    if isinstance(tree, SingleProperty):
+        return tree.value
+    if isinstance(tree, MultiProperty):
+        variables: list[QuantifiedVariableSummary] = []
+        for child_tree in tree.values:
+            variables.extend(list_quantified_variables(child_tree))
+        return variables
+    return []
 
-if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        file_path = sys.argv[1]
-    else:
-        file_path = Path(__file__).parent.parent / "temp" / "temp.vcl"
-    results = get_resources_info(file_path)
-    print("--------------Resources---------------")
-    print(results)
-    print("--------------Properties---------------")
-    results = get_properties_info(file_path)
-    print(results)
+
+def _collect_quantified_variable_names(
+    tree: MultiPropertyTree[list[QuantifiedVariableSummary]] | None,
+) -> list[str]:
+    """Collect quantified variable names from property subcomponents."""
+    if tree is None:
+        return []
+    if isinstance(tree, SingleProperty):
+        return [variable.sharedData.name for variable in tree.value]
+    if isinstance(tree, MultiProperty):
+        names: list[str] = []
+        for child_tree in tree.values:
+            names.extend(_collect_quantified_variable_names(child_tree))
+        return names
+    return []
+

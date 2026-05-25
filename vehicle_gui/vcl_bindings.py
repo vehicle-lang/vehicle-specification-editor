@@ -5,9 +5,9 @@ import vehicle_lang as vcl
 import json
 import asyncio
 from vehicle_lang import VehicleError
-from typing import Sequence, Optional, Callable
-from vehicle_gui.vcl_utils import get_resources_info
-from vehicle_gui.vcl_utils import get_properties_info
+from typing import Sequence, Callable
+from vehicle_lang.list import Property, QuantifiedVariableSummary
+from vehicle_gui.vcl_utils import ResourceEntity, list_quantified_variables, list_properties, list_resources
 from vehicle_gui import VEHICLE_DIR
 
 CACHE_DIR = os.path.join(VEHICLE_DIR, "cache")
@@ -159,30 +159,30 @@ class VCLBindings:
 			return error_json
 		return []
 
-	def resources(self):
+	def resources(self) -> list[ResourceEntity]:
 		"""Get the resources used by the VCLBindings"""
-		vcl_output = get_resources_info(self._vcl_path)
-		if not vcl_output:
-			raise VehicleError("No resources found in VCL file. Something is wrong.")
-		return json.loads(vcl_output)
+		try:
+			return list_resources(self._vcl_path)
+		except VehicleError as e:
+			raise VehicleError(f"Error getting resources info: {e}")
 
-	def properties(self):
+	def properties(self) -> list[Property]:
 		"""Get the properties in the VCL specification"""
-		vcl_output = get_properties_info(self._vcl_path)
-		if not vcl_output:
-			return []
-		return json.loads(vcl_output)
+		try:
+			return list_properties(self._vcl_path)
+		except VehicleError as e:
+			raise VehicleError(f"Error getting properties info: {e}")
 	
-	def variables(self):
+	def variables(self) -> list[QuantifiedVariableSummary]:
 		"""Get the quantified variables listed in the VCL specification"""
-		result = get_properties_info(self._vcl_path)
-		if not result:
+		properties: list[Property] = list_properties(self._vcl_path)
+		if not properties:
 			return []
-		result = json.loads(result)
-		vars = set()
-		for item in result:
-			vars = vars.union(set(item["quantifiedVariablesInfo"]))
-		return [{"name": var, "tag": "Variable"} for var in vars]
+		variables_by_name: dict[str, QuantifiedVariableSummary] = {}
+		for property_entity in properties:
+			for variable in list_quantified_variables(property_entity.summary.subcomponents):
+				variables_by_name[variable.sharedData.name] = variable
+		return list(variables_by_name.values())
 
 	@property
 	def vcl_path(self):

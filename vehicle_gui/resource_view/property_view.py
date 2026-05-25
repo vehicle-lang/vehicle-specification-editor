@@ -1,7 +1,9 @@
 from pathlib import Path
+from typing import Any
 
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QComboBox, QLineEdit, QCheckBox, QFrame, QScrollArea
 from PyQt6.QtCore import Qt, pyqtSignal
+from vehicle_lang.list import Property
 
 
 class PropertyBox(QFrame):
@@ -9,7 +11,7 @@ class PropertyBox(QFrame):
     
     property_toggled = pyqtSignal(str, bool)  # property_name, checked
     
-    def __init__(self, prop_data, parent=None):
+    def __init__(self, prop_data: Property, parent: QWidget | None = None):
         super().__init__(parent)
         self.prop_data = prop_data
         self.setFrameStyle(QFrame.Shape.Box)
@@ -25,7 +27,9 @@ class PropertyBox(QFrame):
         self.prop_checkbox.setChecked(True)
         self.prop_checkbox.stateChanged.connect(self._on_property_toggled)
         
-        prop_label = QLabel(f"{prop_data['name']} : {prop_data['type']}")
+        prop_label = QLabel(
+            f"{prop_data.summary.sharedData.name} : {prop_data.summary.sharedData.typeText}"
+        )
         prop_label.setWordWrap(True)
         prop_layout.addWidget(self.prop_checkbox)
         prop_layout.addWidget(prop_label, 1)
@@ -36,7 +40,7 @@ class PropertyBox(QFrame):
     
     def _on_property_toggled(self, state):
         checked = state == Qt.CheckState.Checked
-        self.property_toggled.emit(self.prop_data['name'], checked)
+        self.property_toggled.emit(self.prop_data.summary.sharedData.name, checked)
     
     def is_checked(self):
         return self.prop_checkbox.isChecked()
@@ -50,8 +54,8 @@ class PropertyView(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._properties = []  # {"name": str, "type": str, "quantifiedVariablesInfo": list}
-        self.property_widgets = {}
+        self._properties: list[Property] = []
+        self.property_widgets: dict[str, PropertyBox] = {}
         
         # Create scrollable area for properties
         self.scroll_area = QScrollArea()
@@ -80,10 +84,9 @@ class PropertyView(QWidget):
         layout.addLayout(btn_row)
         layout.addWidget(self.scroll_area)
 
-    def load_properties(self, props):
+    def load_properties(self, props: list[Property]) -> None:
         """
-        Loads a list of properties into the widget. Properties are a list of dictionaries in the form:
-        {"name": str, "type": str, "quantifiedVariablesInfo": list}
+        Loads a list of vehicle property entities into the widget.
         """
         self._properties = props
         self.property_widgets = {}
@@ -99,7 +102,7 @@ class PropertyView(QWidget):
             prop_widget = PropertyBox(prop, self)
             prop_widget.property_toggled.connect(self._on_property_toggled)
             self.content_layout.addWidget(prop_widget)
-            self.property_widgets[prop['name']] = prop_widget
+            self.property_widgets[prop.summary.sharedData.name] = prop_widget
         
         self._update_status()
         self._emit_selection()

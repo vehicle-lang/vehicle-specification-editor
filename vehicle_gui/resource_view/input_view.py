@@ -1,7 +1,10 @@
 import os
+from typing import Any
+
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from PyQt6.QtGui import QFont, QFontDatabase, QIcon
 from PyQt6.QtWidgets import QVBoxLayout, QPushButton, QLabel, QLineEdit, QFrame, QFileDialog, QMessageBox, QSizePolicy, QHBoxLayout, QWidget, QScrollArea
+from vehicle_lang.list import Dataset, Network, Parameter
 
 
 class InputBox(QFrame):
@@ -147,6 +150,11 @@ class InputView(QWidget):
         layout.addLayout(btn_row)
         layout.addWidget(self.scroll_area)
 
+    def _resource_metadata(self, definition: Network | Dataset | Parameter) -> tuple[str, str, str]:
+        """Extract common metadata from a vehicle resource entity."""
+        shared_data = definition.summary.sharedData
+        return shared_data.name, type(definition).__name__, shared_data.typeText
+
     def _remove_all_boxes(self):
         """Remove all input boxes without recreating them."""
         # Remove and delete existing boxes
@@ -163,9 +171,8 @@ class InputView(QWidget):
 
         # Recreate empty boxes from stored input definitions
         for name, state in self._input_state.items():
-            definition = state["definition"]
-            type_ = definition.get("tag")
-            data_type = definition.get("typeText", None)
+            definition: Network | Dataset | Parameter = state["definition"]
+            _, type_, data_type = self._resource_metadata(definition)
             if not name or not type_:
                 continue
             box = InputBox(name, type_, data_type=data_type)
@@ -195,12 +202,12 @@ class InputView(QWidget):
         self._remove_all_boxes()
 
         try:
-            inputs = vcl_bindings.resources()
+            inputs: list[Network | Dataset | Parameter] = vcl_bindings.resources()
             
             # Update input state with new definitions, preserving loaded state where possible
-            new_input_state = {}
+            new_input_state: dict[str, dict[str, Any]] = {}
             for entry in inputs:
-                name = entry.get("name")
+                name, _, _ = self._resource_metadata(entry)
                 if name:
                     # Preserve existing loaded state if input still exists
                     existing_loaded = None
@@ -214,9 +221,8 @@ class InputView(QWidget):
             self._input_state = new_input_state
 
             for name, state in self._input_state.items():
-                definition = state["definition"]
-                type_ = definition.get("tag")
-                data_type = definition.get("typeText", None)
+                definition: Network | Dataset | Parameter = state["definition"]
+                _, type_, data_type = self._resource_metadata(definition)
                 if not name or not type_:
                     print(f"Skipping input entry with missing name or type: {definition}")
                     continue
