@@ -17,7 +17,7 @@ import math
 from vehicle_gui.code_editor import CodeEditor
 from vehicle_gui.verifier_options_dialog import VerifierOptionsDialog
 from vehicle_gui.vcl_bindings import VCLBindings
-from vehicle_gui.verification_view.query_tab import VerificationTab
+from vehicle_gui.verification_view.verification_tab import VerificationTab
 from vehicle_gui.resource_view.input_view import InputView
 
 from vehicle_gui.counter_example_view.counter_example_tab import decode_counter_examples
@@ -112,13 +112,14 @@ class VehicleGUI(QMainWindow):
         # Create main window widget 
         main_widget = QSplitter(Qt.Orientation.Vertical)
         # Create top tabbed section
-        main_tab = QTabWidget()
-        main_widget.addWidget(main_tab)
+        self.main_tab = QTabWidget()
+        main_widget.addWidget(self.main_tab)
         # Create each of the tabs
         input_tab = QWidget()
         output_tab = QWidget()
-        main_tab.addTab(input_tab, "Specification")
-        main_tab.addTab(output_tab, "Verification")
+        self.main_tab.addTab(input_tab, "Specification")
+        self.verification_tab_index = self.main_tab.addTab(output_tab, "Verification")
+        self._set_verification_tab_visible(False)
 
         # Define the splitter as the main widget
         self.setCentralWidget(main_widget)
@@ -318,6 +319,7 @@ class VehicleGUI(QMainWindow):
         self.vcl_path = None
         self.vcl_bindings.clear()
         self.verifier_options_dialog.reset_selected_properties_state()
+        self._set_verification_tab_visible(False)
         self.input_view.clear_input_boxes()
         self._update_verify_button_state()
 
@@ -579,6 +581,9 @@ class VehicleGUI(QMainWindow):
         if not verify_options:
             return
         verifier_path, selected_properties = verify_options
+        self._set_verification_tab_visible(True)
+        self.main_tab.setCurrentIndex(self.verification_tab_index)
+        self.query_tab.set_allowed_properties(selected_properties)
         self._start_vcl_operation(
             "verify",
             verifier_path=verifier_path,
@@ -652,9 +657,15 @@ class VehicleGUI(QMainWindow):
         self.vcl_bindings.vcl_path = path
         self.vcl_path = path
         self.verifier_options_dialog.reset_selected_properties_state()
+        self._set_verification_tab_visible(False)
+        self.query_tab.set_allowed_properties(None)
         self.file_path_label.setText(f"File: {os.path.basename(path)}")
         self.query_tab.clear() # Clear previous output for new file
         self._update_verify_button_state()
+
+    def _set_verification_tab_visible(self, visible: bool) -> None:
+        """Show/hide the top-level Verification tab."""
+        self.main_tab.setTabVisible(self.verification_tab_index, visible)
 
     def update_cursor_position(self):
         cursor = self.editor.textCursor()

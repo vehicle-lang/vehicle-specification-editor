@@ -1,0 +1,349 @@
+import os
+import json
+
+from PyQt6.QtWidgets import QTabWidget, QTextEdit, QSizePolicy, QWidget, QVBoxLayout, QLabel, QHBoxLayout, QSplitter
+from PyQt6.QtCore import pyqtSignal, Qt
+from pathlib import Path
+
+from vehicle_gui.counter_example_view.counter_example_tab import CounterExampleTab
+from vehicle_gui.verification_view.property_list_view import VerificationPropertyListView
+from vehicle_gui.verification_view.verification.blocks import QueryBlock
+from vehicle_gui.verification_view.verification.blocks import Status, PropertyQuantifier
+from vehicle_gui.verification_view.graphics.block_graphics import BlockGraphics
+from vehicle_gui.verification_view.graphics.graphics_scene import GraphicsScene
+from vehicle_gui.verification_view.graphics.graphics_view import GraphicsView
+from vehicle_gui.verification_view.verification import VerificationWorkflow
+from vehicle_gui.vcl_bindings import CACHE_DIR
+
+
+class PropertyLoader:
+    """Handles loading and parsing of VCL properties"""
+    
+    def __init__(self, workflow_generator):
+        self.workflow_generator = workflow_generator
+        self.global_query_id = 0
+        self.property_name = None
+    
+    def load_property(self, property_name: str, cache_location: Path):
+        """Load a property and create its workflow"""
+        self.global_query_id = 0
+        self.workflow_generator.clear_workflow()
+        self.property_name = property_name
+        plan_path = cache_location / f"{property_name}.vcl-plan"
+        if plan_path.exists():
+            self._create_workflow_from_plan(str(plan_path), property_name)
+        else:
+            raise FileNotFoundError(f"Property plan file not found: {plan_path}")
+    
+    def _create_workflow_from_plan(self, plan_path: str, title: str):
+        """Create workflow from VCL plan file using pure JSON structure"""
+        try:
+            with open(plan_path, 'r') as f:
+                plan_data = json.load(f)
+            prop = self.workflow_generator.add_property(title=title)
+
+            # Extract the root structure from the plan
+            query_meta = plan_data.get('queryMetaData', {}).get('contents', {})
+            
+            # Handle flat structure with single disjunction of Queries
+            if query_meta.get('tag') == 'Query':
+                contents = query_meta.get('contents', {})
+                queries = contents.get('queries', {}).get('unDisjunctAll', [])
+                or_block = self.workflow_generator.add_or(prop)
+                negated = contents.get('negated', False)
+                for _ in queries:
+                    self.global_query_id += 1
+                    query_path = os.path.join(CACHE_DIR, f"{self.property_name}-query{self.global_query_id}.txt")
+                    self.workflow_generator.add_query(self.global_query_id, or_block, query_path, is_negated=negated)
+
+            # Handle multi-level structure
+            else:
+                self._parse_node(prop, query_meta)
+                
+            self.workflow_generator._position_children_centered(prop)
+
+        except Exception as e:
+            print(f"Error loading {title}: {e}")
+            return self.workflow_generator.add_property(title=f"{title} (Error)")
+    
+    def _parse_node(self, parent_block, item):
+        """Parse a single item from the vcl-plan structure - relies on actual JSON structure"""
+        tag = item.get('tag', '')
+        contents = item.get('contents', {})
+        
+        if tag == 'Disjunct':
+            sub_items = contents.get('unDisjunctAll', [])
+            or_block = self.workflow_generator.add_or(parent_block)
+            for sub_item in sub_items:
+                self._parse_node(or_block, sub_item)
+
+        elif tag == 'Conjunct':
+            sub_items = contents.get('unConjunctAll', [])
+            and_block = self.workflow_generator.add_and(parent_block)
+            for sub_item in sub_items:
+                self._parse_node(and_block, sub_item)
+
+        elif tag == 'Query':
+            queries = contents.get('queries', {}).get('unDisjunctAll', [])
+            negated = contents.get('negated', False)
+            
+            for _ in queries:
+                self.global_query_id += 1
+                query_path = os.path.join(CACHE_DIR, f"{self.property_name}-query{self.global_query_id}.txt")
+                self.workflow_generator.add_query(self.global_query_id, parent_block, query_path, is_negated=negated)
+
+
+class VerificationTab(QWidget):
+    """Verification node editor widget with property navigation."""
+    property_changed = pyqtSignal(str)
+    
+    def __init__(self, parent=None, cache_location=CACHE_DIR):
+        super().__init__(parent)
+        self.cache_location = Path(cache_location)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        root_layout = QVBoxLayout(self)
+        root_layout.setContentsMargins(10, 10, 10, 10)
+        root_layout.setSpacing(10)
+        self.current_property_name: str | None = None
+        self._allowed_properties: set[str] | None = None
+        
+        # Create workflow components
+        self.graphics_scene = GraphicsScene()
+        self.graphics_view = GraphicsView(self.graphics_scene)
+        self.workflow_generator = VerificationWorkflow(self.graphics_scene, self.graphics_view)
+        self.property_loader = PropertyLoader(self.workflow_generator)
+
+        # Shared header above the Query/Results tabbed pane.
+        header = QHBoxLayout()
+        header.addStretch()
+        root_layout.addLayout(header)
+        
+        # Content row: existing query/results tabs on the left, property chooser on the right.
+        content_row = QHBoxLayout()
+        content_row.setSpacing(10)
+
+        # Create property selection to the left.
+        property_panel = QWidget()
+        property_panel_layout = QVBoxLayout(property_panel)
+        property_panel_layout.setContentsMargins(0, 0, 0, 0)
+        property_panel_layout.addWidget(QLabel("Properties"))
+        self.property_list_view = VerificationPropertyListView(self)
+        self.property_list_view.property_activated.connect(self._on_property_activated)
+        property_panel_layout.addWidget(self.property_list_view)
+
+        property_panel.setMinimumWidth(280)
+        property_panel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        content_row.addWidget(property_panel, 1)
+
+        # Create tabs to the right
+        self.main_tabs = QTabWidget()
+        self.main_tabs.setMovable(True)
+        
+        # Create and add workflow tab
+        self._workflow_widget = self._create_query_widget()
+        self.main_tabs.addTab(self._workflow_widget, "Queries")
+
+        # Create results tab early so navigation controls can live in shared header.
+        self.counter_example_tab = CounterExampleTab()
+        self.main_tabs.addTab(self.counter_example_tab, "Results")
+
+        content_row.addWidget(self.main_tabs, 4)
+        root_layout.addLayout(content_row)
+
+        # Ensure the workflow tab is selected
+        self.main_tabs.setCurrentIndex(0)
+
+        # Connect signals and load initial property
+        self.graphics_scene.selectionChanged.connect(self._on_selection_changed)
+        BlockGraphics.signals.query_double_clicked.connect(self._on_query_double_clicked)
+        properties = self._populate_property_list()
+        if properties:
+            self._set_active_property(properties[0])
+            self._load_property(properties[0])
+
+        
+    def _create_query_widget(self):
+        """Create workflow widget with split editor pane."""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+
+        self._splitter = QSplitter(Qt.Orientation.Horizontal)
+        self._splitter.setChildrenCollapsible(False)
+
+        # Left side: the existing graphics view (tree/workflow)
+        left = QWidget()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.addWidget(self.graphics_view)
+        left.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+
+        # Right side: query title + text view
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(6)
+
+        self._query_title_label = QLabel("Query")
+        right_layout.addWidget(self._query_title_label)
+
+        self._query_editor = QTextEdit()
+        self._query_editor.setReadOnly(True)
+        self._query_editor.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        right_layout.addWidget(self._query_editor)
+
+        self._splitter.addWidget(left)
+        self._splitter.addWidget(right)
+
+        self._splitter.setSizes([800, 400])
+
+        layout.addWidget(self._splitter)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+
+        return widget
+        
+    def _populate_property_list(self) -> list[str]:
+        """Populate the verification property list with available property names."""
+        properties = []
+
+        if self.cache_location.exists():
+            pattern = "*.vcl-plan"
+            plan_files = list(self.cache_location.glob(pattern))
+            properties.extend([f.stem for f in plan_files])
+
+        properties.sort()
+        if self._allowed_properties is not None:
+            properties = [name for name in properties if name in self._allowed_properties]
+
+        self.property_list_view.load_properties(properties, selected=self.current_property_name)
+        return properties
+
+    def set_allowed_properties(self, property_names: list[str] | None) -> None:
+        """Restrict displayed properties to those chosen in Verification Options."""
+        if property_names is None:
+            self._allowed_properties = None
+        else:
+            self._allowed_properties = set(property_names)
+        self.refresh_properties()
+    
+    def _set_active_property(self, property_name: str) -> None:
+        self.current_property_name = property_name
+        self.property_list_view.set_selected_property(property_name)
+    
+    def _on_property_activated(self, property_name: str):
+        """Handle property row activation from the property view."""
+        if property_name:
+            self._set_active_property(property_name)
+            self._load_property(property_name)
+            self.property_changed.emit(property_name)
+
+    def _load_property(self, property_name: str):
+        """Load the selected property into the workflow and query viewer."""
+        if property_name:
+            self.graphics_view.setVisible(False)
+            self.graphics_view.setUpdatesEnabled(False)
+            try:
+                self.property_loader.load_property(property_name, self.cache_location)
+                self._show_first_query()
+                self._fit_graph_view()
+            finally:
+                self.graphics_view.setUpdatesEnabled(True)
+                self.graphics_view.setVisible(True)
+                self.graphics_view.viewport().update()
+
+    def _fit_graph_view(self):
+        """Fit and center the workflow graph so all nodes are visible."""
+        bounds = self.graphics_scene.itemsBoundingRect()
+        if not bounds.isValid() or bounds.isEmpty():
+            return
+
+        margin = 80
+        target = bounds.adjusted(-margin, -margin, margin, margin)
+        self.graphics_scene.setSceneRect(target)
+
+        old_transform_anchor = self.graphics_view.transformationAnchor()
+        old_resize_anchor = self.graphics_view.resizeAnchor()
+        self.graphics_view.setTransformationAnchor(self.graphics_view.ViewportAnchor.AnchorViewCenter)
+        self.graphics_view.setResizeAnchor(self.graphics_view.ViewportAnchor.AnchorViewCenter)
+        self.graphics_view.fitInView(target, Qt.AspectRatioMode.KeepAspectRatio)
+        self.graphics_view.centerOn(target.center())
+        self.graphics_view.setTransformationAnchor(old_transform_anchor)
+        self.graphics_view.setResizeAnchor(old_resize_anchor)
+    
+    def _on_query_double_clicked(self, file_path: str, tab_title: str):
+        """Handle query double-click by showing the query text"""
+        self._show_query_from_file(file_path, tab_title)
+
+    def _on_selection_changed(self):
+        """Show the selected query when a query block is single-clicked."""
+        selected_query = self._selected_query_block()
+        if selected_query:
+            tab_title = f"{selected_query.block_ref.title} - {selected_query.block_ref.path.split('/')[-1]}"
+            self._show_query_from_file(selected_query.block_ref.path, tab_title)
+
+    def _selected_query_block(self):
+        """Return the selected query block, if any."""
+        for item in self.graphics_scene.selectedItems():
+            block = getattr(item, "block_ref", None)
+            if isinstance(block, QueryBlock):
+                return item
+        return None
+
+    def _show_query_from_file(self, file_path: str, tab_title: str):
+        """Load query text from file into the persistent RHS editor."""
+        try:
+            with open(file_path, 'r', encoding='utf-8') as file:
+                content = file.read()
+            self._set_query_text(tab_title, content)
+        except Exception as e:
+            error_content = f"Error reading query file: {file_path}\n\nError: {str(e)}"
+            self._set_query_text(f"Error - {tab_title}", error_content)
+
+    def _show_first_query(self):
+        """Display the first query in the current workflow, if one exists."""
+        query_blocks = [block for block in self.workflow_generator.scene.blocks.values() if isinstance(block, QueryBlock)]
+        if not query_blocks:
+            self._set_query_text("Query", "No queries available")
+            return
+
+        query_block = query_blocks[0]
+        tab_title = f"{query_block.title} - {query_block.path.split('/')[-1]}"
+        self._show_query_from_file(query_block.path, tab_title)
+
+    def _set_query_text(self, title: str, text: str):
+        """Update the query title label and persistent text editor."""
+        self._query_editor.setPlainText(text)
+        self._query_title_label.setText(title)
+    
+    def add_text_tab(self, title: str, text: str) -> int:
+        """Update the persistent text tab."""
+        self._set_query_text(title, text)
+        self._ensure_editor_visible()
+        return 0
+    
+    def clear(self):
+        """Clear workflow and text tabs"""
+        self.workflow_generator.clear_workflow()
+        self._clear_text_tabs()
+    
+    def refresh_properties(self):
+        """Refresh available properties list"""
+        properties = self._populate_property_list()
+        if not properties:
+            self.current_property_name = None
+            self.workflow_generator.clear_workflow()
+            self._set_query_text("Query", "No properties available")
+            return
+
+        target = self.current_property_name if self.current_property_name in properties else properties[0]
+        self._set_active_property(target)
+        self._load_property(target)
+    
+    def _clear_text_tabs(self):
+        """Reset the right-pane editor tab to an empty state."""
+        self._set_query_text("Query", "")
+        self._ensure_editor_visible()
+    
+    def _ensure_editor_visible(self):
+        """Show the right editor pane and give it space."""
+        self._splitter.setSizes([400, 400])

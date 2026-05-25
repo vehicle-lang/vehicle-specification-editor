@@ -1,11 +1,12 @@
 import os
 import json
 
-from PyQt6.QtWidgets import QTabWidget, QTextEdit, QSizePolicy, QWidget, QVBoxLayout, QComboBox, QLabel, QHBoxLayout, QSplitter
+from PyQt6.QtWidgets import QTabWidget, QTextEdit, QSizePolicy, QWidget, QVBoxLayout, QLabel, QHBoxLayout, QSplitter
 from PyQt6.QtCore import pyqtSignal, Qt
 from pathlib import Path
 
 from vehicle_gui.counter_example_view.counter_example_tab import CounterExampleTab
+from vehicle_gui.verification_view.property_list_view import VerificationPropertyListView
 from vehicle_gui.verification_view.verification.blocks import QueryBlock
 from vehicle_gui.verification_view.verification.blocks import Status, PropertyQuantifier
 from vehicle_gui.verification_view.graphics.block_graphics import BlockGraphics
@@ -92,58 +93,78 @@ class PropertyLoader:
                 self.workflow_generator.add_query(self.global_query_id, parent_block, query_path, is_negated=negated)
 
 
-class VerificationTab(QTabWidget):
-    """Verification node editor widget with property dropdown navigation"""
+class VerificationTab(QWidget):
+    """Verification node editor widget with property navigation."""
     property_changed = pyqtSignal(str)
     
     def __init__(self, parent=None, cache_location=CACHE_DIR):
         super().__init__(parent)
         self.cache_location = Path(cache_location)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        root_layout = QVBoxLayout(self)
+        root_layout.setContentsMargins(10, 10, 10, 10)
+        root_layout.setSpacing(10)
+        self.current_property_name: str | None = None
+        self._allowed_properties: set[str] | None = None
         
-        # Setup tab behavior
-        self.setMovable(True)
+        # Shared header above the Query/Results tabbed pane.
+        header = QHBoxLayout()
+        header.addStretch()
         
         # Create workflow components
         self.graphics_scene = GraphicsScene()
         self.graphics_view = GraphicsView(self.graphics_scene)
         self.workflow_generator = VerificationWorkflow(self.graphics_scene, self.graphics_view)
         self.property_loader = PropertyLoader(self.workflow_generator)
+
+        # Create results tab early so navigation controls can live in shared header.
+        self.counter_example_tab = CounterExampleTab()
+        root_layout.addLayout(header)
+
+        self.main_tabs = QTabWidget()
+        self.main_tabs.setMovable(True)
         
         # Create and add workflow tab
         self._workflow_widget = self._create_query_widget()
-        self.addTab(self._workflow_widget, "Queries")
+        self.main_tabs.addTab(self._workflow_widget, "Queries")
         
-        # Create counterexample tab and set as results widget for workflow
-        self.counter_example_tab = CounterExampleTab()
-        self.addTab(self.counter_example_tab, "Results")
+        # Add results widget
+        self.main_tabs.addTab(self.counter_example_tab, "Results")
+
+        # Content row: existing query/results tabs on the left, property chooser on the right.
+        content_row = QHBoxLayout()
+        content_row.setSpacing(10)
+        content_row.addWidget(self.main_tabs, 4)
+
+        property_panel = QWidget()
+        property_panel_layout = QVBoxLayout(property_panel)
+        property_panel_layout.setContentsMargins(0, 0, 0, 0)
+        property_panel_layout.addWidget(QLabel("Properties"))
+        self.property_list_view = VerificationPropertyListView(self)
+        self.property_list_view.property_activated.connect(self._on_property_activated)
+        property_panel_layout.addWidget(self.property_list_view)
+
+        property_panel.setMinimumWidth(280)
+        property_panel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        content_row.addWidget(property_panel, 1)
+        root_layout.addLayout(content_row)
 
         # Ensure the workflow tab is selected
-        self.setCurrentIndex(0)
+        self.main_tabs.setCurrentIndex(0)
 
         # Connect signals and load initial property
         self.graphics_scene.selectionChanged.connect(self._on_selection_changed)
         BlockGraphics.signals.query_double_clicked.connect(self._on_query_double_clicked)
-        self._populate_property_dropdown()
-        self._load_current_property()
+        properties = self._populate_property_list()
+        if properties:
+            self._set_active_property(properties[0])
+            self._load_property(properties[0])
 
         
     def _create_query_widget(self):
-        """Create workflow widget with property dropdown + split editor pane."""
+        """Create workflow widget with split editor pane."""
         widget = QWidget()
         layout = QVBoxLayout(widget)
-
-        # Property selection header
-        header = QHBoxLayout()
-        header.addWidget(QLabel("Property:"))
-
-        self.property_dropdown = QComboBox()
-        self.property_dropdown.setMinimumWidth(150)
-        self.property_dropdown.currentTextChanged.connect(self._on_property_changed)
-        header.addWidget(self.property_dropdown)
-        header.addStretch()
-
-        layout.addLayout(header)
 
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
         self._splitter.setChildrenCollapsible(False)
@@ -169,33 +190,49 @@ class VerificationTab(QTabWidget):
         self._splitter.setSizes([800, 400])
 
         layout.addWidget(self._splitter)
-        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
         return widget
         
-    def _populate_property_dropdown(self):
-        """Populate dropdown with available properties"""
+    def _populate_property_list(self) -> list[str]:
+        """Populate the verification property list with available property names."""
         properties = []
-        self.property_dropdown.clear()
 
         if self.cache_location.exists():
             pattern = "*.vcl-plan"
             plan_files = list(self.cache_location.glob(pattern))
             properties.extend([f.stem for f in plan_files])
 
-        self.property_dropdown.addItems(properties if properties else ["No properties found"])
+        properties.sort()
+        if self._allowed_properties is not None:
+            properties = [name for name in properties if name in self._allowed_properties]
+
+        self.property_list_view.load_properties(properties, selected=self.current_property_name)
+        return properties
+
+    def set_allowed_properties(self, property_names: list[str] | None) -> None:
+        """Restrict displayed properties to those chosen in Verification Options."""
+        if property_names is None:
+            self._allowed_properties = None
+        else:
+            self._allowed_properties = set(property_names)
+        self.refresh_properties()
     
-    def _on_property_changed(self, property_name: str):
-        """Handle property selection change"""
-        if property_name and property_name != "No properties found":
-            self._load_current_property()
+    def _set_active_property(self, property_name: str) -> None:
+        self.current_property_name = property_name
+        self.property_list_view.set_selected_property(property_name)
+    
+    def _on_property_activated(self, property_name: str):
+        """Handle property row activation from the property view."""
+        if property_name:
+            self._set_active_property(property_name)
+            self._load_property(property_name)
             self.property_changed.emit(property_name)
-    
-    def _load_current_property(self):
-        """Load the currently selected property"""
-        property_name = self.property_dropdown.currentText()
-        if property_name and property_name != "No properties found":
+
+    def _load_property(self, property_name: str):
+        """Load the selected property into the workflow and query viewer."""
+        if property_name:
             self.property_loader.load_property(property_name, self.cache_location)
             self._show_first_query()
     
@@ -257,10 +294,16 @@ class VerificationTab(QTabWidget):
     
     def refresh_properties(self):
         """Refresh available properties list"""
-        current = self.property_dropdown.currentText()
-        self._populate_property_dropdown()
-        self.property_dropdown.setCurrentIndex(0)
-        self._load_current_property()
+        properties = self._populate_property_list()
+        if not properties:
+            self.current_property_name = None
+            self.workflow_generator.clear_workflow()
+            self._set_query_text("Query", "No properties available")
+            return
+
+        target = self.current_property_name if self.current_property_name in properties else properties[0]
+        self._set_active_property(target)
+        self._load_property(target)
     
     def _clear_text_tabs(self):
         """Reset the right-pane editor tab to an empty state."""

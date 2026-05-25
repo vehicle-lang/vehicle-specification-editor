@@ -355,37 +355,9 @@ class CounterExampleWidget(QWidget):
         self.ce_current_index = 0
         self.parent_ref = parent
 
-        # Navigation controls
-        self.name_label = QLabel("No data loaded")
-        self.name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        self.prev_button = QPushButton("◀")
-        self.prev_button.setFixedSize(32, 32)
-
-        self.next_button = QPushButton("▶")
-        self.next_button.setFixedSize(32, 32)
-
-        nav_layout = QHBoxLayout()
-        nav_layout.addWidget(self.prev_button)
-        nav_layout.addWidget(self.name_label)
-        nav_layout.addWidget(self.next_button)
-
-        self.stack = QStackedLayout()
-
         # Main layout
         main_layout = QVBoxLayout()
-        main_layout.addLayout(nav_layout)
-        
-        # Create a container widget for the stack
-        stack_container = QWidget()
-        stack_container.setLayout(self.stack)
-        main_layout.addWidget(stack_container)
-        
         self.setLayout(main_layout)
-
-        # Connect signals
-        self.prev_button.clicked.connect(self._go_previous)
-        self.next_button.clicked.connect(self._go_next)
 
     def set_modes(self, modes: Dict[str, BaseRenderer]):
         """Set the rendering modes."""
@@ -430,13 +402,7 @@ class CounterExampleWidget(QWidget):
     def update_display(self):
         """Update the display based on current data and mode."""
         if not self.ce_paths:
-            self.name_label.setText("No data")
-            self.prev_button.hide()
-            self.next_button.hide()
             return
-
-        self.prev_button.show()
-        self.next_button.show()
 
         key = self.ce_paths[self.ce_current_index]
         content = self.data_map.get(key, [])

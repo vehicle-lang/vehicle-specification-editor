@@ -7,6 +7,7 @@ class SelectionBox(QFrame):
     """Widget representing a single selectable item."""
     
     item_toggled = pyqtSignal(str, bool)
+    item_clicked = pyqtSignal(str)
     
     def __init__(self, item_name: str, item_type: str, parent: QWidget | None = None):
         super().__init__(parent)
@@ -23,8 +24,12 @@ class SelectionBox(QFrame):
         self.item_checkbox.setChecked(True)
         self.item_checkbox.stateChanged.connect(self._on_item_toggled)
         
-        item_label = QLabel(f"{item_name} : {item_type}")
+        display_type = item_type if item_type else ""
+        label_text = f"{item_name} : {display_type}" if display_type else item_name
+        item_label = QLabel(label_text)
         item_label.setWordWrap(True)
+        # Let row clicks hit the frame so activation can be handled uniformly.
+        item_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         item_layout.addWidget(self.item_checkbox)
         item_layout.addWidget(item_label, 1)
         item_layout.addStretch()
@@ -35,6 +40,10 @@ class SelectionBox(QFrame):
     def _on_item_toggled(self, state):
         checked = state == Qt.CheckState.Checked
         self.item_toggled.emit(self.item_name, checked)
+
+    def mousePressEvent(self, event):
+        self.item_clicked.emit(self.item_name)
+        super().mousePressEvent(event)
     
     def is_checked(self):
         return self.item_checkbox.isChecked()
@@ -45,6 +54,7 @@ class SelectionBox(QFrame):
 
 class SelectionView(QWidget):
     selection_changed = pyqtSignal(list)
+    item_activated = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -67,12 +77,12 @@ class SelectionView(QWidget):
         btn_none.clicked.connect(self.select_none)
 
         btn_row = QHBoxLayout()
+        btn_row.addWidget(self.status_label)
+        btn_row.addStretch()
         btn_row.addWidget(btn_all)
         btn_row.addWidget(btn_none)
-        btn_row.addStretch()
 
         layout = QVBoxLayout(self)
-        layout.addWidget(self.status_label)
         layout.addLayout(btn_row)
         layout.addWidget(self.scroll_area)
 
@@ -85,8 +95,9 @@ class SelectionView(QWidget):
                 item.widget().deleteLater()
 
         for item_name, item_type in items:
-            item_widget = SelectionBox(item_name, item_type, self)
+            item_widget = SelectionBox(item_name, item_type)
             item_widget.item_toggled.connect(self._on_item_toggled)
+            item_widget.item_clicked.connect(self._on_item_clicked)
             self.content_layout.addWidget(item_widget)
             self.item_widgets[item_name] = item_widget
 
@@ -103,6 +114,9 @@ class SelectionView(QWidget):
         del item_name, checked
         self._update_status()
         self._emit_selection()
+
+    def _on_item_clicked(self, item_name: str):
+        self.item_activated.emit(item_name)
 
     def select_all(self):
         self._set_all(True)
@@ -132,6 +146,7 @@ class SelectionView(QWidget):
 
 class PropertyView(SelectionView):
     selection_changed = pyqtSignal(list)  # list of selected property ids
+    item_activated = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -143,6 +158,10 @@ class PropertyView(SelectionView):
             (prop.summary.sharedData.name, prop.summary.sharedData.typeText)
             for prop in props
         ])
+
+    def load_property_names(self, property_names: list[str]) -> None:
+        self._properties = []
+        self.load_items([(name, "") for name in property_names])
 
     def selected_properties(self):
         return self.selected_items()

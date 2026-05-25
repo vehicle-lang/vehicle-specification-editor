@@ -1,6 +1,16 @@
 import os
 
-from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFileDialog, QLabel, QMessageBox, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QVBoxLayout,
+    QWidget,
+)
 from vehicle_lang.list import Property
 
 from vehicle_gui.resource_view.property_view import PropertyView
@@ -26,16 +36,19 @@ class VerifierOptionsDialog(QDialog):
         self._selected_properties_state: list[str] = list(selected_properties or [])
         self.verifier_paths: set[str] = set()
 
-        self.setWindowTitle("Select Verifier")
+        self.setWindowTitle("Verification Options")
         self.setModal(True)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Choose the verifier to use for this run."))
+
+        verifier_row = QHBoxLayout()
+        verifier_row.addWidget(QLabel("Verifier:"))
 
         self.verifier_dropdown = QComboBox(self)
         self.verifier_dropdown.currentTextChanged.connect(self._handle_verifier_changed)
         self._populate_verifier_dropdown(current_verifier)
-        layout.addWidget(self.verifier_dropdown)
+        verifier_row.addWidget(self.verifier_dropdown, 1)
+        layout.addLayout(verifier_row)
 
         layout.addWidget(QLabel("Choose the properties to verify."))
         self.property_view = PropertyView(self)
@@ -50,6 +63,8 @@ class VerifierOptionsDialog(QDialog):
         buttons.accepted.connect(self._accept_if_valid)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+        self.resize(int(self.sizeHint().width() * 1.5), self.sizeHint().height())
 
     def selected_properties(self) -> list[str]:
         return list(self._selected_properties_state)
