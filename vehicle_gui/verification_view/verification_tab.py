@@ -145,7 +145,8 @@ class VerificationTab(QWidget):
 
         # Create results tab early so navigation controls can live in shared header.
         self.counter_example_tab = CounterExampleTab()
-        self.main_tabs.addTab(self.counter_example_tab, "Results")
+        self.results_tab_index = self.main_tabs.addTab(self.counter_example_tab, "Results")
+        self.main_tabs.setTabVisible(self.results_tab_index, False)
 
         content_row.addWidget(self.main_tabs, 4)
         root_layout.addLayout(content_row)
@@ -160,6 +161,7 @@ class VerificationTab(QWidget):
         if properties:
             self._set_active_property(properties[0])
             self._load_property(properties[0])
+            self._update_results_tab_state(properties[0])
 
         
     def _create_query_widget(self):
@@ -235,6 +237,7 @@ class VerificationTab(QWidget):
         if property_name:
             self._set_active_property(property_name)
             self._load_property(property_name)
+            self._update_results_tab_state(property_name)
             self.property_changed.emit(property_name)
 
     def _load_property(self, property_name: str):
@@ -333,11 +336,71 @@ class VerificationTab(QWidget):
             self.current_property_name = None
             self.workflow_generator.clear_workflow()
             self._set_query_text("Query", "No properties available")
+            if self.main_tabs.currentIndex() == self.results_tab_index:
+                self.main_tabs.setCurrentIndex(0)
+            self.main_tabs.setTabVisible(self.results_tab_index, False)
             return
 
         target = self.current_property_name if self.current_property_name in properties else properties[0]
         self._set_active_property(target)
         self._load_property(target)
+        self._update_results_tab_state(target)
+
+    def _update_results_tab_state(self, property_name: str) -> None:
+        """Show/hide and rename results tab based on selected property's assignments."""
+        if not self._property_has_assignments(property_name):
+            if self.main_tabs.currentIndex() == self.results_tab_index:
+                self.main_tabs.setCurrentIndex(0)
+            self.main_tabs.setTabVisible(self.results_tab_index, False)
+            return
+
+        tab_title = "Counter-examples" if self._property_is_negated(property_name) else "Witnesses"
+        self.main_tabs.setTabText(self.results_tab_index, tab_title)
+        self.main_tabs.setTabVisible(self.results_tab_index, True)
+
+    def _property_has_assignments(self, property_name: str) -> bool:
+        """Return True when assignment artifacts exist for the given property."""
+        assignments_dir = os.path.join(CACHE_DIR, f"{property_name}-assignments")
+        if not os.path.isdir(assignments_dir):
+            return False
+
+        for filename in os.listdir(assignments_dir):
+            full_path = os.path.join(assignments_dir, filename)
+            if os.path.isfile(full_path) and os.path.getsize(full_path) > 0:
+                return True
+        return False
+
+    def _property_is_negated(self, property_name: str) -> bool:
+        """Return True when a property's plan marks query checks as negated."""
+        plan_path = self.cache_location / f"{property_name}.vcl-plan"
+        if not plan_path.exists():
+            return False
+
+        try:
+            with open(plan_path, "r", encoding="utf-8") as plan_file:
+                plan_data = json.load(plan_file)
+        except Exception:
+            return False
+
+        query_meta = plan_data.get("queryMetaData", {}).get("contents", {})
+        result = self._find_negated_flag(query_meta)
+        return bool(result)
+
+    def _find_negated_flag(self, node) -> bool | None:
+        """Search a plan node recursively for a Query.negated flag."""
+        if isinstance(node, dict):
+            if node.get("tag") == "Query":
+                return bool(node.get("contents", {}).get("negated", False))
+            for value in node.values():
+                nested = self._find_negated_flag(value)
+                if nested is not None:
+                    return nested
+        elif isinstance(node, list):
+            for value in node:
+                nested = self._find_negated_flag(value)
+                if nested is not None:
+                    return nested
+        return None
     
     def _clear_text_tabs(self):
         """Reset the right-pane editor tab to an empty state."""

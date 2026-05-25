@@ -10,11 +10,12 @@ class _PropertyRow(QFrame):
     def __init__(self, property_name: str, parent: QWidget | None = None):
         super().__init__(parent)
         self.property_name = property_name
-        self.setFrameStyle(QFrame.Shape.Box)
-        self.setLineWidth(1)
+        # self.setFrameStyle(QFrame.Shape.Box)
+        # self.setLineWidth(1)
+
+        self.setObjectName("propertyRow")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
         label = QLabel(property_name)
         label.setWordWrap(True)
         label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -29,7 +30,7 @@ class _PropertyRow(QFrame):
     def set_selected(self, selected: bool) -> None:
         if selected:
             self.setStyleSheet(
-                "QFrame {"
+                "QFrame#propertyRow {"
                 "  border: 1px solid #6ea2ff;"
                 "  border-radius: 4px;"
                 "  background-color: #eaf1ff;"
@@ -37,7 +38,7 @@ class _PropertyRow(QFrame):
             )
         else:
             self.setStyleSheet(
-                "QFrame {"
+                "QFrame#propertyRow {"
                 "  border: 1px solid #cfcfcf;"
                 "  border-radius: 4px;"
                 "  background-color: #ffffff;"
