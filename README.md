@@ -14,7 +14,6 @@ This application is built off the vehicle python bindings to display and demo th
 
 ## Requirements
 
-- Python 3.10+
 - [Marabou](https://github.com/NeuralNetworkVerification/Marabou) verifier (for verification)
 
 ## Usage

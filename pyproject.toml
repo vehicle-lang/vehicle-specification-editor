@@ -7,10 +7,10 @@ name = "vehicle_gui"
 version = "0.2.0"
 description = "A GUI frontend for the vehicle command line tool"
 readme = "PyPi-README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 dependencies = [
     "PyQt6>=6.7.0",
-    "vehicle_lang>=0.21.0",
+    "vehicle_lang>=0.24.1",
     "superqt>=0.7.0",
     "idx2numpy>=1.2.0",
     "Pygments>=2.18.0"
