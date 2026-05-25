@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (QMainWindow, QVBoxLayout, QPushButton, QWidget,
                              QScrollArea, QSizePolicy, QToolBar, QFrame, QSplitter,
                              QTabWidget, QProgressBar, QApplication, QComboBox)
 from PyQt6.QtCore import Qt, QRunnable, pyqtSlot, QObject, pyqtSignal, QThreadPool, QTimer
-from PyQt6.QtGui import QFontDatabase, QIcon
+from PyQt6.QtGui import QFontDatabase, QIcon, QAction, QKeySequence
 from superqt.utils import CodeSyntaxHighlight
 import functools
 from typing import Callable
@@ -114,7 +114,10 @@ class VehicleGUI(QMainWindow):
         file_toolbar.setFloatable(False)
         file_toolbar.addAction(QIcon.fromTheme("document-new"), "New", self.new_file)
         file_toolbar.addAction(QIcon.fromTheme("document-open"), "Open", self.open_file)
-        file_toolbar.addAction(QIcon.fromTheme("document-save"), "Save", self.save_file)
+        self.save_action = QAction(QIcon.fromTheme("document-save"), "Save", self)
+        self.save_action.setShortcut(QKeySequence.StandardKey.Save)
+        self.save_action.triggered.connect(self.save_file)
+        file_toolbar.addAction(self.save_action)
 
         # Add a spacer to the toolbar. This will push the buttons to the right
         spacer = QWidget()
@@ -147,7 +150,7 @@ class VehicleGUI(QMainWindow):
         input_tab = QWidget()
         output_tab = QWidget()
         main_tab.addTab(input_tab, "Specification")
-        main_tab.addTab(output_tab, "Queries")
+        main_tab.addTab(output_tab, "Verification")
 
         # Define the splitter as the main widget
         self.setCentralWidget(main_widget)
@@ -178,10 +181,6 @@ class VehicleGUI(QMainWindow):
         self.editor.setFont(mono)
         self.editor.setPlaceholderText("Enter your Vehicle specification here...")
         editor_console_splitter.addWidget(self.editor) # Add editor to splitter
-
-        # Create the Counter Examples tab
-        self.counter_example_tab = CounterExampleTab()
-        main_tab.addTab(self.counter_example_tab, " Results")
 
         # Set the size policy for the editor and the console: editor takes 3/4 of the space
         editor_console_splitter.setStretchFactor(0, 3)

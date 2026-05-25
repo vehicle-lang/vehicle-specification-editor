@@ -1,10 +1,11 @@
 import os
 import json
 
-from PyQt6.QtWidgets import QTabWidget, QTextEdit, QTabBar, QSizePolicy, QWidget, QVBoxLayout, QComboBox, QLabel, QHBoxLayout, QSplitter
+from PyQt6.QtWidgets import QTabWidget, QTextEdit, QSizePolicy, QWidget, QVBoxLayout, QComboBox, QLabel, QHBoxLayout, QSplitter
 from PyQt6.QtCore import pyqtSignal, Qt
 from pathlib import Path
 
+from vehicle_gui.counter_example_view.counter_example_tab import CounterExampleTab
 from vehicle_gui.query_view.verification.blocks import Status, PropertyQuantifier
 from vehicle_gui.query_view.graphics.block_graphics import BlockGraphics
 from vehicle_gui.query_view.graphics.graphics_scene import GraphicsScene
@@ -101,10 +102,6 @@ class QueryTab(QTabWidget):
         
         # Setup tab behavior
         self.setMovable(True)
-        self.setTabsClosable(True)
-        self.tabCloseRequested.connect(self._close_tab)
-        self.tabBar().tabMoved.connect(self._refresh_close_buttons)
-        self.currentChanged.connect(self._refresh_close_buttons)
         
         # Create workflow components
         self.graphics_scene = GraphicsScene()
@@ -114,15 +111,21 @@ class QueryTab(QTabWidget):
         
         # Create and add workflow tab
         self._workflow_widget = self._create_workflow_widget()
-        self.addTab(self._workflow_widget, "Workflow")
-        self.setCurrentIndex(0)  # Ensure the workflow tab is selected
-        self._refresh_close_buttons()
+        self.addTab(self._workflow_widget, "Queries")
         
+        # Create counterexample tab and set as results widget for workflow
+        self.counter_example_tab = CounterExampleTab()
+        self.addTab(self.counter_example_tab, "Results")
+
+          # Ensure the workflow tab is selected
+        self.setCurrentIndex(0)
+
         # Connect signals and load initial property
         BlockGraphics.signals.query_double_clicked.connect(self._on_query_double_clicked)
         self._populate_property_dropdown()
         self._load_current_property()
-    
+
+        
     def _create_workflow_widget(self):
         """Create workflow widget with property dropdown + split editor pane."""
         widget = QWidget()
@@ -152,8 +155,6 @@ class QueryTab(QTabWidget):
 
         # Right side: editor tabs for opened query files
         self._editor_tabs = QTabWidget()
-        self._editor_tabs.setTabsClosable(True)
-        self._editor_tabs.tabCloseRequested.connect(self._close_editor_tab)
         self._editor_tabs.hide() 
         self._editor_tabs.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
 
@@ -239,25 +240,6 @@ class QueryTab(QTabWidget):
                 w.deleteLater()
         self._collapse_editor_if_needed()
     
-    def _close_tab(self, index: int):
-        """Close tab if not the workflow tab"""
-        if 0 <= index < self.count():
-            widget = self.widget(index)
-            if widget is not self._workflow_widget:
-                self.removeTab(index)
-                widget.deleteLater()
-    
-    def _refresh_close_buttons(self):
-        """Update close button visibility"""
-        tb = self.tabBar()
-        for i in range(self.count()):
-            widget = self.widget(i)
-            is_closable = widget is not self._workflow_widget   # Only workflow tab is not closable
-            btn = tb.tabButton(i, QTabBar.ButtonPosition.RightSide)
-            if btn:
-                btn.setVisible(is_closable)
-                btn.setEnabled(is_closable)
-
     def _ensure_editor_visible(self):
         """Show the right editor pane and give it space."""
         if self._editor_tabs.isHidden():
@@ -270,12 +252,3 @@ class QueryTab(QTabWidget):
             self._editor_tabs.hide()
             # Collapse everything to the left again
             self._splitter.setSizes([800, 0])
-
-    def _close_editor_tab(self, index: int):
-        """Close a right-pane editor tab and collapse if none remain."""
-        if 0 <= index < self._editor_tabs.count():
-            w = self._editor_tabs.widget(index)
-            self._editor_tabs.removeTab(index)
-            if w:
-                w.deleteLater()
-            self._collapse_editor_if_needed()

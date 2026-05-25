@@ -97,7 +97,7 @@ class VCLBindings:
 	def compile(self, callback_fn: Callable, finish_fn: Callable, stop_event: asyncio.Event):
 		"""Compile a VCL specification"""
 		runner = Runner(
-			command="compile", 
+			command="compile queries", 
 			specification=self._vcl_path, 
 			network=self._networks,
 			dataset=self._datasets,
