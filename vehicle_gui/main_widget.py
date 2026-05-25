@@ -2,19 +2,18 @@ import os
 import site
 import traceback 
 import asyncio
-from PyQt6.QtWidgets import (QMainWindow, QTextEdit, QVBoxLayout, QPushButton, QWidget,
+from PyQt6.QtWidgets import (QMainWindow, QVBoxLayout, QPushButton, QWidget,
                              QLabel, QFileDialog, QHBoxLayout, QStatusBar, QMessageBox,
                              QScrollArea, QSizePolicy, QToolBar, QFrame, QSplitter,
                              QTabWidget, QProgressBar, QApplication, QComboBox)
 from PyQt6.QtCore import Qt, QRunnable, pyqtSlot, QObject, pyqtSignal, QThreadPool, QTimer
-from PyQt6.QtGui import QFontDatabase, QIcon, QTextCursor
+from PyQt6.QtGui import QFontDatabase, QIcon
 from superqt.utils import CodeSyntaxHighlight
 import functools
 from typing import Callable
 from pathlib import Path
 import json
 import math
-from datetime import datetime
 
 from vehicle_gui.code_editor import CodeEditor
 from vehicle_gui.vcl_bindings import VCLBindings
@@ -179,20 +178,6 @@ class VehicleGUI(QMainWindow):
         self.editor.setFont(mono)
         self.editor.setPlaceholderText("Enter your Vehicle specification here...")
         editor_console_splitter.addWidget(self.editor) # Add editor to splitter
-
-        # Create the new console area, containing the problems and output tabs
-        self.console_tab_widget = QTabWidget()
-        console_font = QFontDatabase.systemFont(QFontDatabase.FixedFont)
-        console_font.setPointSize(12)
-
-        # Create the Output tab in the console
-        self.log_console = QTextEdit()  # For "Output" tab
-        self.log_console.setFont(console_font)
-        self.log_console.setReadOnly(True)
-        self.console_tab_widget.addTab(self.log_console, "Output")
-
-        # Add console to splitter
-        main_widget.addWidget(self.console_tab_widget)
 
         # Create the Counter Examples tab
         self.counter_example_tab = CounterExampleTab()
@@ -398,7 +383,6 @@ class VehicleGUI(QMainWindow):
         selected_properties = self.property_view.selected_properties()
         self.regenerate_properties(selected_properties)
         
-        self.log_console.clear()
         return True                            
 
     def save_before_operation(self):
@@ -735,45 +719,26 @@ class VehicleGUI(QMainWindow):
             QApplication.instance().quit()
 
     def append_to_log(self, message: str, color: str = None):
-        """Append a timestamped message to the log console, optionally colored."""
-        # Format timestamp
-        try:
-            ts = datetime.now().strftime('%H:%M:%S')
-            line = f"[{ts}] {message}"
-        except Exception:
-            line = message
-        # Wrap in color if specified
-        if color:
-            line = f'<span style="color:{color}">{line}</span>'
-        # Append rich text
-        self.log_console.append(line)
-        self.log_console.moveCursor(QTextCursor.MoveOperation.End)
-        self.log_console.ensureCursorVisible()
-        self.console_tab_widget.setCurrentWidget(self.log_console)
+        """Log to stdout now that the Output panel has been removed."""
+        del color
+        print(message)
     
     def _show_error(self, message: str):
         """Display an error message in a pop-up dialog."""
-        # Determine if this is the first error
         first_error = not self._error_shown
-        # Always log the error to the console in red
-        self.append_to_log(message, color='red')
-        self.console_tab_widget.setCurrentWidget(self.log_console)
         if not first_error:
-            # Subsequent errors are logged only
             return
-        # First error: clear status and halt operation
+
+        QMessageBox.critical(self, "Vehicle Error", message)
         self.status_bar.clearMessage()
         self._error_shown = True
         self.stop_current_operation()
-        # Restore UI controls
         self.compile_button.setEnabled(True)
         self.verify_button.setEnabled(True)
         self.stop_button.setVisible(False)
         self.stop_button.setEnabled(False)
-        # Hide progress bar and clear operation state
         self.progress_bar.setVisible(False)
         self.current_operation = None
-        # Modal dialogs suppressed; errors are highlighted in console
 
     def _process_json_chunk(self, chunk: str):
         """Accumulate and parse complete JSON objects from chunked output."""
