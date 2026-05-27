@@ -1,11 +1,10 @@
 import os
-import re
 import sys
 import vehicle_lang as vcl
-import json
 import asyncio
 from vehicle_lang import VehicleError
 from typing import Sequence, Callable
+from vehicle_lang.error import VehicleUserError
 from vehicle_lang.list import Property, QuantifiedVariableSummary
 from vehicle_gui.vcl_utils import ResourceEntity, list_quantified_variables, list_properties, list_resources
 from vehicle_gui import VEHICLE_DIR
@@ -99,7 +98,14 @@ class VCLBindings:
 		self._datasets = {}
 		self._parameters = {}
 
-	def verify(self, verifier_path: str, properties: list[str], callback_fn: Callable, finish_fn: Callable, stop_event: asyncio.Event):	
+	def verify(
+		self, 
+		verifier_path: str, 
+		properties: list[str], 
+		callback_fn: Callable, 
+		finish_fn: Callable, 
+		stop_event: asyncio.Event
+	):	
 		"""Verify a VCL specification"""	
 		runner = Runner(
 			command="verify", 
@@ -118,33 +124,11 @@ class VCLBindings:
 			stop_event=stop_event,
 		))
 
-	def type_check(self):
+	def type_check(self) -> list[VehicleUserError]:
 		"""Type check a VCL specification"""
-		try:
-			# Temporary method until type checking is fixed in vehicle_lang
-			vcl.list(self._vcl_path)
-		except VehicleError as e:
-			error_str = str(e)
-			error_json = json.loads(error_str)
-			if "provenance" not in error_json:
-				# error is not JSON formatted. This is a syntax error caught by BNFC parser
-				match = re.search(r"line (\d+), column (\d+)", error_str)
-				if match:
-					line, column = [int(g) for g in match.groups()]
-					start_col = max(1, column - 3)
-					end_col = column + 2
-
-					error_json = [{
-						"provenance": {
-							"tag": "Provenance",
-							"contents": [line, start_col, line, end_col]
-						},
-						"problem": "Syntax Error",
-						"fix": f"fix {error_json}"
-					}]
-			if not isinstance(error_json, list):
-				error_json = [error_json]
-			return error_json
+		error = vcl.typecheck(self._vcl_path)
+		if error:
+			return [error]
 		return []
 
 	def resources(self) -> list[ResourceEntity]:

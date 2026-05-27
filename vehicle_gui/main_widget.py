@@ -14,6 +14,9 @@ from typing import Callable
 import json
 import math
 
+import vehicle_lang
+from vehicle_lang.error import VehicleUserError
+
 from vehicle_gui.code_editor import CodeEditor
 from vehicle_gui.verifier_options_dialog import VerifierOptionsDialog
 from vehicle_gui.vcl_bindings import VCLBindings
@@ -616,23 +619,11 @@ class VehicleGUI(QMainWindow):
         errors = self.vcl_bindings.type_check()
 
         if errors:
-            errors_list = []
-            for idx, error in enumerate(errors, start=1):
-                lines = [
-                    f"Error {idx}",
-                    f"Problem: {error.get('problem', 'Unknown problem')}",
-                    f"Fix: {error.get('fix', 'No suggested fix available')}",
-                ]
-                provenance = error.get('provenance')
-                if provenance:
-                    lines.append(f"Location: {provenance.get('contents')}")
-                errors_list.append("\n".join(lines))
-
-            self._show_errors_panel(errors_list)
+            self._show_errors_panel(errors)
 
             # Keep type-check errors in the Errors panel and editor highlights.
             self.status_bar.showMessage("Type errors found. See the Errors panel.", 5000)
-            self.append_to_log("Type Check Errors\n" + "\n".join(errors_list))
+            self.append_to_log("Type Check Errors\n" + "\n".join(str(error) for error in errors))
             self.editor.add_errors(errors)
             return False
         
@@ -643,11 +634,11 @@ class VehicleGUI(QMainWindow):
         self.right_panel_title.setText("Input")
         self.right_panel_stack.setCurrentWidget(self.input_panel)
 
-    def _show_errors_panel(self, errors_list: list[dict]):
+    def _show_errors_panel(self, errors_list: list[VehicleUserError]):
         self.right_panel_title.setText("Errors")
         self.errors_list.clear()
         for error in errors_list:
-            self.errors_list.addItem(error)
+            self.errors_list.addItem(str(error))
         self.right_panel_stack.setCurrentWidget(self.errors_panel)
 
     # --- Utility Methods ---
@@ -767,70 +758,56 @@ class VehicleGUI(QMainWindow):
         """End transition pause and allow next property start."""
         self._waiting_transition = False
 
-    def _handle_json_event(self, event):
+    def _handle_json_event(self, event_json):
         """Update progress bar based on JSON verification events."""
         # Some JSON chunks may be lists of events
-        if isinstance(event, list):
-            for ev in event:
+        if isinstance(event_json, list):
+            for ev in event_json:
                 self._handle_json_event(ev)
             return
-        tag = event.get('tag')
-        # Human-readable logging for JSON events
-        if tag == 'VerificationStart':
-            self.append_to_log('Verification started', color='blue')
-        elif tag == 'VerificationFinish':
-            self.append_to_log('Verification finished successfully', color='blue')
-        elif tag == 'MultiPropertyStart':
-            contents = event.get('contents')
-            if not isinstance(contents, dict):
-                contents = {}
-            pname = contents.get('propertyName', '')
-            self.append_to_log(f"Batch start for '{pname}'", color='blue')
-        elif tag == 'MultiPropertyFinish':
-            contents = event.get('contents')
-            if not isinstance(contents, dict):
-                contents = {}
-            pname = contents.get('propertyName', '')
-            self.append_to_log(f"Batch finish for '{pname}'", color='blue')
-        # Handle per-property progress
-        if tag == 'PropertyStart':
-            contents = event.get('contents')
-            if not isinstance(contents, dict):
-                contents = {}
-            prop = contents.get('propertyName', '')
-            total = contents.get('numberOfQueries', 0)
-            # Log property start
-            self.append_to_log(f"Property '{prop}' started ({total} queries)", color='green')
-            # Schedule or perform initialization based on transition state
-            def init_prop():
-                self._init_property(prop, total)
-            if self._waiting_transition:
-                QTimer.singleShot(self.property_pause_ms, init_prop)
-            else:
-                init_prop()
-        elif tag == 'QueryStart':
-            contents = event.get('contents')
-            if not isinstance(contents, dict):
-                contents = {}
-            qid = contents.get('queryID', '')
-            self.append_to_log(f"Query {qid} started", color='black')
-            # Show halfway progress if available
-            if self.property_total_queries > 0:
-                half_value = math.ceil(self.property_completed_queries + 0.5)
-                self.progress_bar.setValue(half_value)
-        elif tag == 'QueryFinish':
-            contents = event.get('contents')
-            if not isinstance(contents, dict):
-                contents = {}
-            qid = contents.get('queryID', '')
-            # Increment completed queries
-            self.property_completed_queries += 1
-            self.progress_bar.setValue(self.property_completed_queries)
-            self.append_to_log(f"Query {qid} finished", color='black')
-        elif tag == 'PropertyFinish':
-            # Ensure progress is complete for this property
-            self.progress_bar.setValue(self.property_total_queries)
-            self.append_to_log(f"Property '{self.current_property_name}' finished", color='green')
-            # Enter transition pause before next property
-            self._waiting_transition = True
-            QTimer.singleShot(self.property_pause_ms, self._end_property_transition)
+        
+        event = vehicle_lang.decode_progress_event(event_json) 
+        match event:
+            case vehicle_lang.VerificationStartEvent: 
+                self.append_to_log('Verification started', color='blue')
+            case vehicle_lang.VerificationFinishEvent:
+                self.append_to_log('Verification finished successfully', color='blue')
+            case vehicle_lang.MultiPropertyStartEvent:
+                pname = event.propertyName
+                self.append_to_log(f"Batch start for '{pname}'", color='blue')
+            case vehicle_lang.MultiPropertyFinishEvent:
+                pname = event.propertyName
+                self.append_to_log(f"Batch finish for '{pname}'", color='blue')
+            # Handle per-property progress
+            case vehicle_lang.PropertyStartEvent:
+                prop = event.propertyName
+                total = event.numberOfQueries
+                # Log property start
+                self.append_to_log(f"Property '{prop}' started ({total} queries)", color='green')
+                # Schedule or perform initialization based on transition state
+                def init_prop():
+                    self._init_property(prop, total)
+                if self._waiting_transition:
+                    QTimer.singleShot(self.property_pause_ms, init_prop)
+                else:
+                    init_prop()
+            case vehicle_lang.PropertyFinishEvent:
+                # Ensure progress is complete for this property
+                self.progress_bar.setValue(self.property_total_queries)
+                self.append_to_log(f"Property '{self.current_property_name}' finished", color='green')
+                # Enter transition pause before next property
+                self._waiting_transition = True
+                QTimer.singleShot(self.property_pause_ms, self._end_property_transition)
+            case vehicle_lang.QueryStartEvent:
+                qid = event.queryID
+                self.append_to_log(f"Query {qid} started", color='black')
+                # Show halfway progress if available
+                if self.property_total_queries > 0:
+                    half_value = math.ceil(self.property_completed_queries + 0.5)
+                    self.progress_bar.setValue(half_value)
+            case vehicle_lang.QueryFinishEvent:
+                qid = event.queryID
+                # Increment completed queries
+                self.property_completed_queries += 1
+                self.progress_bar.setValue(self.property_completed_queries)
+                self.append_to_log(f"Query {qid} finished", color='black')

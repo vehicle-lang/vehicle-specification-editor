@@ -5,11 +5,13 @@ from PyQt6.QtGui import QPen, QTextCharFormat
 from superqt.utils import CodeSyntaxHighlight
 from collections import defaultdict
 
+from vehicle_lang.error import VehicleUserError
+
 
 class ExtendedSyntaxHighlight(CodeSyntaxHighlight):
     """Syntax highlighter for Vehicle language with error highlighting"""
     def __init__(self, parent, lang, theme):
-        self.line_errors = defaultdict(list)
+        self.line_errors = defaultdict(list[VehicleUserError])  # Map line numbers to lists of errors
         super().__init__(parent, lang, theme)
 
         # Squiggle format for errors
@@ -17,13 +19,13 @@ class ExtendedSyntaxHighlight(CodeSyntaxHighlight):
         self.error_format.setUnderlineColor(QColor("red"))
         self.error_format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.SpellCheckUnderline)
 
-    def set_errors(self, errors: list[dict]):
+    def set_errors(self, errors: list[VehicleUserError]):
         """Set the list of errors to highlight"""
         self.line_errors.clear()
         for err in errors:
-            provenance = err["provenance"]
+            provenance = err.provenance
             if provenance:
-                line = provenance["contents"][0]
+                line = provenance.lineno
                 self.line_errors[line].append(err)
         self.rehighlight()
 
@@ -41,17 +43,17 @@ class ExtendedSyntaxHighlight(CodeSyntaxHighlight):
         self.setFormat(0, len(text), combined_format)
 
         for err in self.line_errors.get(block_number, []):
-            start_line, start_col, end_line, end_col = err["provenance"]["contents"]
-            if block_number == start_line and block_number == end_line:     # Single-line error
-                start_idx = max(0, start_col - 1)
-                end_idx = min(len(text) - 1, end_col - 1)
-            elif block_number == start_line:                                # First line of multi-line error
-                start_idx = max(0, start_col - 1)
+            prov = err.provenance
+            if block_number == prov.lineno and block_number == prov.end_lineno:     # Single-line error
+                start_idx = max(0, prov.col_offset - 1)
+                end_idx = min(len(text) - 1, prov.end_col_offset - 2)
+            elif block_number == prov.lineno:                                # First line of multi-line error
+                start_idx = max(0, prov.col_offset - 1)
                 end_idx = len(text) - 1
-            elif block_number == end_line:                                  # Last line of multi-line error
+            elif block_number == prov.end_lineno:                                  # Last line of multi-line error
                 start_idx = 0
-                end_idx = min(len(text) - 1, end_col - 1)
-            elif start_line < block_number < end_line:                      # Middle line of multi-line error
+                end_idx = min(len(text) - 1, prov.end_col_offset - 2)
+            elif prov.lineno < block_number < prov.end_lineno:                      # Middle line of multi-line error
                 start_idx = 0
                 end_idx = len(text) - 1
             else:
@@ -106,10 +108,10 @@ class CodeEditor(QPlainTextEdit):
 
             errors = self.highlighter.line_errors.get(block_number, [])
             for err in errors:
-                _, start_col, _, end_col = err["provenance"]["contents"]
-                if start_col <= col <= end_col:
+                prov = err.provenance
+                if prov.col_offset <= col <= prov.end_col_offset:
                     tooltip_shown = True
-                    messages.append(f"Problem: {err['problem']}\nFix: {err['fix']}")
+                    messages.append(f"Problem: {err.problem}\nFix: {err.fix}")
                     break
 
             if tooltip_shown:
@@ -119,7 +121,7 @@ class CodeEditor(QPlainTextEdit):
         
         return super().eventFilter(obj, event)
 
-    def add_errors(self, errors: list[dict]):
+    def add_errors(self, errors: list[VehicleUserError]):
         self.highlighter.set_errors(errors)
 
     def clear_errors(self):

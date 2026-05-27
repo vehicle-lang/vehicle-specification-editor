@@ -13,7 +13,7 @@ from vehicle_lang.list import (
     Property,
     QuantifiedVariableSummary,
     SingleProperty,
-    list as list_entities,
+    list_entities,
 )
 
 ResourceEntity: TypeAlias = Network | Dataset | Parameter
