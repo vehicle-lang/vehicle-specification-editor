@@ -6,6 +6,7 @@ from superqt.utils import CodeSyntaxHighlight
 from collections import defaultdict
 
 from vehicle_lang.error import VehicleUserError
+from vehicle_gui.external.lexer import ExternalLexer
 
 
 class ExtendedSyntaxHighlight(CodeSyntaxHighlight):
@@ -36,33 +37,33 @@ class ExtendedSyntaxHighlight(CodeSyntaxHighlight):
 
         block_number = self.currentBlock().blockNumber() + 1
 
-        # Reset formatting
-        current_format = self.format(0)
-        combined_format = QTextCharFormat(current_format)
-        combined_format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.NoUnderline)
-        self.setFormat(0, len(text), combined_format)
-
         for err in self.line_errors.get(block_number, []):
             prov = err.provenance
-            if block_number == prov.lineno and block_number == prov.end_lineno:     # Single-line error
+            if block_number == prov.lineno and block_number == prov.end_lineno:     
+                # Single-line error
                 start_idx = max(0, prov.col_offset - 1)
                 end_idx = min(len(text) - 1, prov.end_col_offset - 2)
-            elif block_number == prov.lineno:                                # First line of multi-line error
+            elif block_number == prov.lineno:                                
+                # First line of multi-line error
                 start_idx = max(0, prov.col_offset - 1)
                 end_idx = len(text) - 1
-            elif block_number == prov.end_lineno:                                  # Last line of multi-line error
+            elif block_number == prov.end_lineno:                                  
+                # Last line of multi-line error
                 start_idx = 0
                 end_idx = min(len(text) - 1, prov.end_col_offset - 2)
-            elif prov.lineno < block_number < prov.end_lineno:                      # Middle line of multi-line error
+            elif prov.lineno < block_number < prov.end_lineno:                      
+                # Middle line of multi-line error
                 start_idx = 0
                 end_idx = len(text) - 1
             else:
-                continue                                                    # No error on this line
-            
-            # Apply error formatting
+                # No error on this line
+                continue                                                    
+                
+            # Overlay error underline while preserving token foreground/background.
             length = max(0, end_idx - start_idx + 1)
-            combined_format.merge(self.error_format)
-            self.setFormat(start_idx, length, combined_format)
+            base_format = QTextCharFormat(self.format(start_idx))
+            base_format.merge(self.error_format)
+            self.setFormat(start_idx, length, base_format)
 
             
 class CodeEditor(QPlainTextEdit):
