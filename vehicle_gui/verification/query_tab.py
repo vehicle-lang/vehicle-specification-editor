@@ -7,13 +7,13 @@ from PyQt6.QtCore import pyqtSignal, Qt
 from pathlib import Path
 
 from vehicle_gui.counter_example_view.counter_example_tab import CounterExampleTab
-from vehicle_gui.verification_view.property_list_view import VerificationPropertyListView
-from vehicle_gui.verification_view.verification.blocks import QueryBlock
-from vehicle_gui.verification_view.graphics.block_graphics import BlockGraphics
-from vehicle_gui.verification_view.graphics.graphics_scene import GraphicsScene
-from vehicle_gui.verification_view.graphics.graphics_view import GraphicsView
-from vehicle_gui.verification_view.verification import VerificationWorkflow
-from vehicle_gui.vcl_bindings import CACHE_DIR
+from vehicle_gui.verification.property_list_view import VerificationPropertyListView
+from vehicle_gui.verification.verification.blocks import QueryBlock
+from vehicle_gui.verification.graphics.block_graphics import BlockGraphics
+from vehicle_gui.verification.graphics.graphics_scene import GraphicsScene
+from vehicle_gui.verification.graphics.graphics_view import GraphicsView
+from vehicle_gui.verification.verification import VerificationWorkflow
+from vehicle_gui.vehicle.vcl_bindings import CACHE_DIR
 
 
 class PropertyLoader:

@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt
 from typing import Dict
 from collections import defaultdict
 
-from vehicle_gui.vcl_bindings import CACHE_DIR
+from vehicle_gui.vehicle.vcl_bindings import CACHE_DIR
 from vehicle_gui.counter_example_view.base_renderer import *
 
 
@@ -466,21 +466,13 @@ class CounterExampleTab(QWidget):
         self.status_label.setStyleSheet("font-size: 16px; color: #666666;")
         self.layout.addWidget(self.status_label, 1)
 
-        # Main horizontal layout for property loader (left) and content (right)
+        # Main horizontal layout for content only.
         self.results_container = QWidget(self)
-        main_horizontal_layout = QHBoxLayout(self.results_container)
-
-        # Property loader on the left side
-        self.property_loader = RendererLoader(parent=self)
-        self.property_loader.renderers_changed.connect(self._on_renderers_changed)
-        self.property_loader.setMaximumWidth(350)  # Increase width for more breathing room
-        self.property_loader.setMinimumWidth(320)  # Increase minimum width as well
-        self.property_loader.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
-        main_horizontal_layout.addWidget(self.property_loader)
+        self.main_horizontal_layout = QHBoxLayout(self.results_container)
 
         # Content widget on the right side
         self.content_widget = CounterExampleWidget(parent=self)
-        main_horizontal_layout.addWidget(self.content_widget, 1)  # Give it stretch factor to take remaining space
+        self.main_horizontal_layout.addWidget(self.content_widget, 1)  # Give it stretch factor to take remaining space
 
         # Add the horizontal layout to main layout
         self.layout.addWidget(self.results_container, 1)
@@ -528,11 +520,13 @@ class CounterExampleTab(QWidget):
             self.show_message("No results available")
             return
 
-        self.property_loader.load_properties(filtered_examples)
         self.content_widget.set_data(filtered_examples)
         self.status_label.hide()
         self.results_container.show()
-        self._on_renderers_changed()
+
+    def get_property_counter_examples(self, property_name: str) -> dict:
+        """Return counterexample entries for a specific property."""
+        return self._filter_counter_examples(property_name)
 
     def _filter_counter_examples(self, property_name: str) -> dict:
         """Return only counterexample entries for a single property."""
@@ -542,11 +536,6 @@ class CounterExampleTab(QWidget):
             for key, value in self._all_counter_examples.items()
             if key.startswith(prefix)
         }
-
-    def _on_renderers_changed(self):
-        """Handle when renderers change in the property loader."""
-        variable_renderers = self.property_loader.get_variable_renderers()
-        self.content_widget.set_modes(variable_renderers)
 
     def set_modes(self, modes: Dict[str, BaseRenderer]):
         """Set the rendering modes for variables."""

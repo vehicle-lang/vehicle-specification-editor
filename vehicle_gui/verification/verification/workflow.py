@@ -15,7 +15,7 @@ from ..graphics.block_graphics import BlockGraphics
 from ..graphics.socket_graphics import SocketGraphics
 from ..graphics.edge_graphics import BezierEdgeGraphics
 from ..base_types import SocketType
-import vehicle_gui.verification_view.styling.dimension as dim
+import vehicle_gui.verification.styling.dimension as dim
 
 
 class VerificationWorkflow:

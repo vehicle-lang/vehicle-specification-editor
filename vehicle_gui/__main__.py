@@ -4,7 +4,7 @@ from PyQt6.QtCore import QTimer
 from vehicle_gui.main_widget import VehicleGUI
 from vehicle_gui import VEHICLE_DIR
 from vehicle_gui.error_handling import SafeApplication, install_exception_hooks, report_exception
-from vehicle_gui.vcl_bindings import CACHE_DIR
+from vehicle_gui.vehicle.vcl_bindings import CACHE_DIR
 from vehicle_gui.counter_example_view.counter_example_tab import RENDERERS_DIR
 import signal
 

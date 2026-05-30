@@ -6,7 +6,7 @@ from vehicle_lang import VehicleError
 from typing import Sequence, Callable
 from vehicle_lang.error import VehicleUserError
 from vehicle_lang.list import Property, QuantifiedVariableSummary
-from vehicle_gui.vcl_utils import ResourceEntity, list_quantified_variables, list_properties, list_resources
+from vehicle_gui.vehicle.vcl_utils import ResourceEntity, list_quantified_variables, list_properties, list_resources
 from vehicle_gui import VEHICLE_DIR
 
 CACHE_DIR = os.path.join(VEHICLE_DIR, "cache")

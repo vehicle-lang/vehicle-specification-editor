@@ -14,12 +14,12 @@ from typing import Callable
 
 from vehicle_lang.error import VehicleUserError
 
-from vehicle_gui.code_editor import CodeEditor
+from vehicle_gui.specification.code_editor import CodeEditor
 from vehicle_gui.error_handling import show_user_error, show_unexpected_error
-from vehicle_gui.verifier_options_dialog import VerifierOptionsDialog
-from vehicle_gui.vcl_bindings import VCLBindings
-from vehicle_gui.verification_view.verification_tab import VerificationTab
-from vehicle_gui.resource_view.input_view import InputView
+from vehicle_gui.verification.verifier_options_dialog import VerifierOptionsDialog
+from vehicle_gui.vehicle.vcl_bindings import VCLBindings
+from vehicle_gui.verification.verification_tab import VerificationTab
+from vehicle_gui.specification.input_view import InputView
 
 from vehicle_lang import VERSION 
 

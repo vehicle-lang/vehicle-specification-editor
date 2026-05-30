@@ -17,8 +17,8 @@ from PyQt6.QtWidgets import QGraphicsItem, QWidget, QGraphicsProxyWidget, QGraph
     QHBoxLayout, QMessageBox, QStyleOptionGraphicsItem, QGraphicsSceneHoverEvent, QGraphicsSceneMouseEvent, \
     QGraphicsPixmapItem, QApplication, QStyle
 
-import vehicle_gui.verification_view.styling.dimension as dim
-import vehicle_gui.verification_view.styling.palette as palette
+import vehicle_gui.verification.styling.dimension as dim
+import vehicle_gui.verification.styling.palette as palette
 from ..verification.blocks import QueryBlock, Block
 
 

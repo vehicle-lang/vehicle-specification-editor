@@ -173,25 +173,3 @@ class PropertyView(SelectionView):
     @property
     def property_items(self):
         return self.item_entries
-
-
-class VariableView(SelectionView):
-    selection_changed = pyqtSignal(list)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._variables: list[QuantifiedVariableSummary] = []
-
-    def load_variables(self, variables: list[QuantifiedVariableSummary]) -> None:
-        self._variables = variables
-        self.load_items([
-            (variable.sharedData.name, variable.sharedData.typeText)
-            for variable in variables
-        ])
-
-    def selected_variables(self):
-        return self.selected_items()
-
-    @property
-    def variable_items(self):
-        return self.item_entries

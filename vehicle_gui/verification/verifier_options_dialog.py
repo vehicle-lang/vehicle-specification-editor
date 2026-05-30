@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
 from vehicle_lang.list import Property
 
 from vehicle_gui.error_handling import show_user_error
-from vehicle_gui.resource_view.property_view import PropertyView
+from vehicle_gui.verification.property_view import PropertyView
 from vehicle_gui.util import which_all
 
 
