@@ -13,8 +13,8 @@ from PyQt6.QtCore import QLine, pyqtSignal, QTimer, Qt
 from PyQt6.QtGui import QColor, QPen
 from PyQt6.QtWidgets import QGraphicsScene
 
-import vehicle_gui.verification.styling.dimension as dim
-import vehicle_gui.verification.styling.palette as palette
+import vehicle_gui.verification.graph.styling.dimension as dim
+import vehicle_gui.verification.graph.styling.palette as palette
 
 
 class GraphicsScene(QGraphicsScene):

@@ -1,16 +1,10 @@
 import os
 import sys
-import vehicle_lang as vcl
 import asyncio
 from vehicle_lang import VehicleError
 from typing import Sequence, Callable
-from vehicle_lang.error import VehicleUserError
-from vehicle_lang.list import Property, QuantifiedVariableSummary
-from vehicle_gui.vehicle.vcl_utils import ResourceEntity, list_quantified_variables, list_properties, list_resources
-from vehicle_gui import VEHICLE_DIR
-
-CACHE_DIR = os.path.join(VEHICLE_DIR, "cache")
-
+from vehicle_gui.settings import CACHE_DIR
+from vehicle_gui.verification.VerificationOptionsDialog import VerificationOptions
 
 class Runner:
 	def __init__(self, command: str,  script: str = "_run_vcl.py", *args: str, **kwargs: str):
@@ -88,107 +82,29 @@ class Runner:
 	def run_sync(self, command: str, *args: str, **kwargs: str) -> str:
 		return asyncio.run(self.run(command, *args, **kwargs))
 
+def verify(
+	self, 
+	verification_options: VerificationOptions, 
+	callback_fn: Callable, 
+	finish_fn: Callable, 
+	stop_event: asyncio.Event
+):	
+	"""Verify a VCL specification"""	
+	runner = Runner(
+		command="verify", 
+		specification=self._vcl_path, 
+		verifier="Marabou", 
+		verifier_location=verification_options.verifier_path, 
+		network=self._networks,
+		dataset=self._datasets,
+		parameter=self._parameters,
+		cache=CACHE_DIR,
+		property=verification_options.selected_properties,
+	)
+	asyncio.run(runner.run(
+		line_reader=callback_fn, 
+		finish_fn=finish_fn,
+		stop_event=stop_event,
+	))
 
-class VCLBindings:
-	"""Python bindings for the Vehicle command-line tool"""
-	def __init__(self, vcl_path = None):
-		"""Initialize the VCLBindings class"""
-		self._vcl_path = vcl_path
-		self._networks = {}
-		self._datasets = {}
-		self._parameters = {}
 
-	def verify(
-		self, 
-		verifier_path: str, 
-		properties: list[str], 
-		callback_fn: Callable, 
-		finish_fn: Callable, 
-		stop_event: asyncio.Event
-	):	
-		"""Verify a VCL specification"""	
-		runner = Runner(
-			command="verify", 
-			specification=self._vcl_path, 
-			verifier="Marabou", 
-			verifier_location=verifier_path, 
-			network=self._networks,
-			dataset=self._datasets,
-			parameter=self._parameters,
-			cache=CACHE_DIR,
-			property=properties,
-		)
-		asyncio.run(runner.run(
-			line_reader=callback_fn, 
-			finish_fn=finish_fn,
-			stop_event=stop_event,
-		))
-
-	def type_check(self) -> list[VehicleUserError]:
-		"""Type check a VCL specification"""
-		error = vcl.typecheck(self._vcl_path)
-		if error:
-			return [error]
-		return []
-
-	def resources(self) -> list[ResourceEntity]:
-		"""Get the resources used by the VCLBindings"""
-		try:
-			return list_resources(self._vcl_path)
-		except VehicleError as e:
-			raise VehicleError(f"Error getting resources info: {e}")
-
-	def properties(self) -> list[Property]:
-		"""Get the properties in the VCL specification"""
-		try:
-			return list_properties(self._vcl_path)
-		except VehicleError as e:
-			raise VehicleError(f"Error getting properties info: {e}")
-	
-	def variables(self) -> list[QuantifiedVariableSummary]:
-		"""Get the quantified variables listed in the VCL specification"""
-		properties: list[Property] = list_properties(self._vcl_path)
-		if not properties:
-			return []
-		variables_by_name: dict[str, QuantifiedVariableSummary] = {}
-		for property_entity in properties:
-			for variable in list_quantified_variables(property_entity.summary.subcomponents):
-				variables_by_name[variable.sharedData.name] = variable
-		return list(variables_by_name.values())
-
-	@property
-	def vcl_path(self):
-		"""Get the VCL path"""
-		return self._vcl_path
-
-	@vcl_path.setter
-	def vcl_path(self, value):
-		"""Set the VCL path"""
-		# Check if the file exists
-		if os.path.isfile(value):
-			self._vcl_path = value
-		else:
-			raise FileNotFoundError(f"VCL file not found: {value}")
-
-	def set_network(self, name, path):
-		"""Add a network to the VCLBindings"""
-		if not os.path.isfile(path):
-			raise FileNotFoundError(f"Network file not found: {path}")
-		self._networks[name] = path
-
-	def set_dataset(self, name, path):
-		"""Add a dataset to the VCLBindings"""
-		if not os.path.isfile(path):
-			raise FileNotFoundError(f"Dataset file not found: {path}")
-		self._datasets[name] = path
-
-	def set_parameter(self, name, value):
-		"""Add a property to the VCLBindings"""
-		self._parameters[name] = value
-
-	def clear(self):
-		"""Clear all networks, datasets, and properties"""
-		self._networks.clear()
-		self._datasets.clear()
-		self._parameters.clear()
-		self._vcl_path = None

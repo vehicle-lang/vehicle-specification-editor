@@ -1,8 +1,11 @@
 import os
+from pathlib import Path
 import sys
+from typing import List, Tuple
 
 
-def which_all(cmd, mode=os.F_OK | os.X_OK, path=None):
+
+def which_all(cmd, mode=os.F_OK | os.X_OK, path=None) -> List[Path]:
     """Return a list of full paths to all executables named `cmd` on PATH."""
     if path is None:
         path = os.environ.get("PATH", os.defpath)
@@ -23,7 +26,8 @@ def which_all(cmd, mode=os.F_OK | os.X_OK, path=None):
 
     candidates = [cmd + ext for ext in (exts or [""])]
 
-    found, seen = [], set()
+    found: List[Path] = []
+    seen = set()
     for d in paths:
         d = d.strip('"')
         if not d:
@@ -37,3 +41,7 @@ def which_all(cmd, mode=os.F_OK | os.X_OK, path=None):
                     seen.add(rp)
                     found.append(full)
     return found
+
+KNOWN_VERIFIERS: List[Tuple[str,List[Path]]] = [
+    ("Marabou", which_all("Marabou"))
+]

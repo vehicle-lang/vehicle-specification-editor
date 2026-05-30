@@ -1,28 +1,27 @@
 import os
 import json
-from enum import Enum
+from typing import List
 
 import vehicle_lang
-from PyQt6.QtWidgets import QTextEdit, QSizePolicy, QWidget, QVBoxLayout, QLabel, QHBoxLayout, QSplitter, QStackedWidget
-from PyQt6.QtCore import pyqtSignal, Qt, QTimer
+from PyQt6.QtWidgets import QTextEdit, QSizePolicy, QWidget, QVBoxLayout, QLabel, QHBoxLayout, QSplitter, QStackedWidget, QPushButton
+from PyQt6.QtCore import pyqtSignal, Qt, QTimer, pyqtSlot
+from PyQt6.QtGui import QIcon
 from pathlib import Path
 
-from vehicle_gui.counter_example_view.counter_example_tab import CounterExampleTab, RendererLoader, decode_counter_examples
+from vehicle_lang.list import PropertySummary
+
+from vehicle_gui.components.PropertyDisplayWidget import PropertyDisplayWidget
+from vehicle_gui.counter_example_view.counter_example_tab import CounterExampleTab, decode_counter_examples
+from vehicle_gui.vehicle.PropertyLoader import PropertyLoader
+from vehicle_gui.verification.VerificationOptionsDialog import VerificationOptions
 from vehicle_gui.verification.property_list_view import VerificationPropertyListView
-from vehicle_gui.verification.verification.blocks import QueryBlock, Status
-from vehicle_gui.verification.graphics.block_graphics import BlockGraphics
-from vehicle_gui.verification.graphics.graphics_scene import GraphicsScene
-from vehicle_gui.verification.graphics.graphics_view import GraphicsView
-from vehicle_gui.verification.verification import VerificationWorkflow
-from vehicle_gui.vehicle.vcl_bindings import CACHE_DIR
-
-
-class PropertyRunState(Enum):
-    """State of an individual property's verification run."""
-
-    RUNNING = "running"
-    VERIFIED = "verified"
-    DISPROVEN = "disproven"
+from vehicle_gui.verification.graph.blocks import QueryBlock, Status
+from vehicle_gui.verification.graph.graphics.block_graphics import BlockGraphics
+from vehicle_gui.verification.graph.graphics.graphics_scene import GraphicsScene
+from vehicle_gui.verification.graph.graphics.graphics_view import GraphicsView
+from vehicle_gui.verification.VerificationModel import VerificationModel, PropertyRunState
+from vehicle_gui.verification.graph.workflow import VerificationWorkflow
+from vehicle_gui.settings import CACHE_DIR
 
 
 def _address_key(property_address: vehicle_lang.PropertyAddress) -> tuple[str, tuple[int, ...]]:
@@ -31,167 +30,116 @@ def _address_key(property_address: vehicle_lang.PropertyAddress) -> tuple[str, t
         tuple(property_address.propertyIndices),
     )
 
+def _property_address_from_name(property_name: str) -> vehicle_lang.PropertyAddress:
+    return vehicle_lang.PropertyAddress(propertyName=property_name, propertyIndices=[])
 
-class PropertyLoader:
-    """Handles loading and parsing of VCL properties"""
-    
-    def __init__(self, workflow_generator):
-        self.workflow_generator = workflow_generator
-        self.global_query_id = 0
-        self.property_name = None
-    
-    def load_property(self, property_name: str, cache_location: Path):
-        """Load a property and create its workflow"""
-        self.global_query_id = 0
-        self.workflow_generator.clear_workflow()
-        self.property_name = property_name
-        plan_path = cache_location / f"{property_name}.vcl-plan"
-        if plan_path.exists():
-            self._create_workflow_from_plan(str(plan_path), property_name)
-        else:
-            raise FileNotFoundError(f"Property plan file not found: {plan_path}")
-    
-    def _create_workflow_from_plan(self, plan_path: str, title: str):
-        """Create workflow from VCL plan file using pure JSON structure"""
-        try:
-            with open(plan_path, 'r') as f:
-                plan_data = json.load(f)
-            prop = self.workflow_generator.add_property(title=title)
-
-            # Extract the root structure from the plan
-            query_meta = plan_data.get('queryMetaData', {}).get('contents', {})
-            
-            # Handle flat structure with single disjunction of Queries
-            if query_meta.get('tag') == 'Query':
-                contents = query_meta.get('contents', {})
-                queries = contents.get('queries', {}).get('unDisjunctAll', [])
-                or_block = self.workflow_generator.add_or(prop)
-                negated = contents.get('negated', False)
-                for _ in queries:
-                    self.global_query_id += 1
-                    query_path = os.path.join(CACHE_DIR, f"{self.property_name}-query{self.global_query_id}.txt")
-                    self.workflow_generator.add_query(self.global_query_id, or_block, query_path, is_negated=negated)
-
-            # Handle multi-level structure
-            else:
-                self._parse_node(prop, query_meta)
-                
-            self.workflow_generator._position_children_centered(prop)
-
-        except Exception as e:
-            print(f"Error loading {title}: {e}")
-            return self.workflow_generator.add_property(title=f"{title} (Error)")
-    
-    def _parse_node(self, parent_block, item):
-        """Parse a single item from the vcl-plan structure - relies on actual JSON structure"""
-        tag = item.get('tag', '')
-        contents = item.get('contents', {})
-        
-        if tag == 'Disjunct':
-            sub_items = contents.get('unDisjunctAll', [])
-            or_block = self.workflow_generator.add_or(parent_block)
-            for sub_item in sub_items:
-                self._parse_node(or_block, sub_item)
-
-        elif tag == 'Conjunct':
-            sub_items = contents.get('unConjunctAll', [])
-            and_block = self.workflow_generator.add_and(parent_block)
-            for sub_item in sub_items:
-                self._parse_node(and_block, sub_item)
-
-        elif tag == 'Query':
-            queries = contents.get('queries', {}).get('unDisjunctAll', [])
-            negated = contents.get('negated', False)
-            
-            for _ in queries:
-                self.global_query_id += 1
-                query_path = os.path.join(CACHE_DIR, f"{self.property_name}-query{self.global_query_id}.txt")
-                self.workflow_generator.add_query(self.global_query_id, parent_block, query_path, is_negated=negated)
-
+def _property_plan_stem(property_address: vehicle_lang.PropertyAddress) -> str:
+    return property_address.propertyName
 
 class VerificationTab(QWidget):
+
     """Verification node editor widget with property navigation."""
     property_changed = pyqtSignal(str)
     log_message = pyqtSignal(str, str)
     error_message = pyqtSignal(str)
     status_message = pyqtSignal(str, int)
     run_state_changed = pyqtSignal(bool)
+    stop_requested = pyqtSignal()
     
-    def __init__(self, parent=None, cache_location=CACHE_DIR):
-        super().__init__(parent)
-        self.cache_location = Path(cache_location)
+    def __init__(self, verification_options: VerificationOptions):
+        super().__init__()
+
+        self._model = VerificationModel(verification_options.selected_properties)
+        self._graphics_scene = GraphicsScene()
+        self._graphics_view = GraphicsView(self._graphics_scene)
+        self._workflow_generator = VerificationWorkflow(self._graphics_scene, self._graphics_view)
+        self._property_loader = PropertyLoader(self._workflow_generator)
+
+        self._build_main_layout()
+        self._connect_initial_signals()
+        self._initialize_properties()
+
+
+    def _build_main_layout(self) -> None:
+        """Build the overall Verification tab layout and panels."""
+        
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(10, 10, 10, 10)
         root_layout.setSpacing(10)
-        self.current_property_name: str | None = None
-        self.current_property_address: vehicle_lang.PropertyAddress | None = None
-        self._allowed_properties: set[str] | None = None
-        self._current_operation: str | None = None
-        self._json_buffer = ""
-        self._current_property_name = ""
-        self._property_total_queries = 0
-        self._property_completed_queries = 0
-        self._property_pause_ms = 300
-        self._waiting_transition = False
-        self._error_seen = False
-        self._running = False
-        self._property_run_state: dict[tuple[str, tuple[int, ...]], PropertyRunState] = {}
-        self._running_query_ids: set[int] = set()
-        self._query_spinner_frames = ["|", "/", "-", "\\"]
-        self._query_spinner_index = 0
-        self._query_spinner_timer = QTimer(self)
-        self._query_spinner_timer.setInterval(120)
-        self._query_spinner_timer.timeout.connect(self._advance_query_spinner)
-        
-        # Create workflow components
-        self.graphics_scene = GraphicsScene()
-        self.graphics_view = GraphicsView(self.graphics_scene)
-        self.workflow_generator = VerificationWorkflow(self.graphics_scene, self.graphics_view)
-        self.property_loader = PropertyLoader(self.workflow_generator)
 
-        # Shared header above the Query/Results tabbed pane.
-        header = QHBoxLayout()
-        header.addStretch()
+        header = self._create_header()
         root_layout.addLayout(header)
-        
-        # Content row: existing query/results tabs on the left, property chooser on the right.
+
         content_row = QHBoxLayout()
         content_row.setSpacing(10)
 
-        # Create property selection to the left.
-        property_panel = QWidget()
-        property_panel_layout = QVBoxLayout(property_panel)
+        property_panel_layout = self._build_left_panel(content_row)
+        self._build_results_and_workflow(property_panel_layout, content_row)
+
+        root_layout.addLayout(content_row)
+
+    def _create_header(self) -> QHBoxLayout:
+        """Create top-right controls for verification actions."""
+        header = QHBoxLayout()
+        header.addStretch()
+
+        self.stop_button = QPushButton(
+            QIcon.fromTheme("process-stop", QIcon.fromTheme("media-playback-stop")),
+            "Stop",
+        )
+        self.stop_button.setToolTip("Stop the current verification run")
+        self.stop_button.setVisible(False)
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self._on_verification_stop_requested)
+        header.addWidget(self.stop_button)
+        return header
+
+    def _build_left_panel(self, content_row: QHBoxLayout) -> QVBoxLayout:
+        """Create the left property/variables panel and add it to the content row."""
+        self._left_panel = QWidget()
+        property_panel_layout = QVBoxLayout(self._left_panel)
         property_panel_layout.setContentsMargins(0, 0, 0, 0)
         property_panel_layout.addWidget(QLabel("Properties"))
+
         self.property_list_view = VerificationPropertyListView(self)
         self.property_list_view.property_activated.connect(self._on_property_activated)
+        self.property_list_view.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         property_panel_layout.addWidget(self.property_list_view)
 
-        property_panel.setMinimumWidth(280)
-        property_panel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        content_row.addWidget(property_panel, 1)
+        self._left_panel.setMinimumWidth(280)
+        self._left_panel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        content_row.addWidget(self._left_panel, 1)
 
-        self._renderer_panel = RendererLoader(parent=self)
+        return property_panel_layout
 
-        # Results widget is now displayed on the RHS of the graph when no query is selected.
+    def _build_results_and_workflow(self, property_panel_layout: QVBoxLayout, content_row: QHBoxLayout) -> None:
+        """Create variable display and workflow panels and add them to the row."""
+        self._renderer_panel = PropertyDisplayWidget(
+            parent=self, 
+            properties=self._model.get_properties()
+        )
         self.counter_example_tab = CounterExampleTab()
         self._workflow_widget = self._create_query_widget()
 
         self._renderer_panel.renderers_changed.connect(self._on_renderer_panel_changed)
 
         property_panel_layout.addWidget(QLabel("Variables"))
-        self._renderer_panel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self._renderer_panel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         self._renderer_panel.setMinimumHeight(0)
         property_panel_layout.addWidget(self._renderer_panel)
-        self._update_renderer_panel_height_cap()
+        self._update_left_panel_heights()
 
         content_row.addWidget(self._workflow_widget, 4)
-        root_layout.addLayout(content_row)
 
-        # Connect signals and load initial property
+    def _connect_initial_signals(self) -> None:
+        """Connect high-level scene signals required on startup."""
         self.graphics_scene.selectionChanged.connect(self._on_selection_changed)
         BlockGraphics.signals.query_double_clicked.connect(self._on_query_double_clicked)
+
+    def _initialize_properties(self) -> None:
+        """Populate the property list and load the initial property state."""
         properties = self._populate_property_list()
         if properties:
             self._set_active_property(properties[0])
@@ -203,12 +151,24 @@ class VerificationTab(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._update_renderer_panel_height_cap()
+        self._update_left_panel_heights()
 
-    def _update_renderer_panel_height_cap(self) -> None:
-        """Keep the variable renderer panel compact and capped to half the tab height."""
-        if hasattr(self, "_renderer_panel") and self._renderer_panel is not None:
-            self._renderer_panel.setMaximumHeight(max(120, self.height() // 2))
+    def _update_left_panel_heights(self) -> None:
+        """Size left-panel sections: properties up to half height, variables take remainder."""
+        if not hasattr(self, "_left_panel"):
+            return
+
+        available_height = self._left_panel.height()
+        if available_height <= 0:
+            available_height = self.height()
+
+        max_properties_height = max(120, available_height // 2)
+        content_widget = self.property_list_view.widget()
+        content_height_hint = content_widget.sizeHint().height() if content_widget is not None else self.property_list_view.sizeHint().height()
+        target_properties_height = min(max(80, content_height_hint), max_properties_height)
+
+        self.property_list_view.setMinimumHeight(target_properties_height)
+        self.property_list_view.setMaximumHeight(target_properties_height)
 
         
     def _create_query_widget(self):
@@ -285,73 +245,8 @@ class VerificationTab(QWidget):
 
         return widget
         
-    @staticmethod
-    def _property_address_from_name(property_name: str) -> vehicle_lang.PropertyAddress:
-        return vehicle_lang.PropertyAddress(propertyName=property_name, propertyIndices=[])
-
-    @staticmethod
-    def _property_plan_stem(property_address: vehicle_lang.PropertyAddress) -> str:
-        return property_address.propertyName
-
-    def _populate_property_list(self) -> list[vehicle_lang.PropertyAddress]:
-        """Populate the verification property list with available property names."""
-        properties = []
-
-        if self.cache_location.exists():
-            pattern = "*.vcl-plan"
-            plan_files = list(self.cache_location.glob(pattern))
-            properties.extend([f.stem for f in plan_files])
-
-        properties.sort()
-        if self._allowed_properties is not None:
-            properties = [name for name in properties if name in self._allowed_properties]
-
-        property_addresses = [self._property_address_from_name(name) for name in properties]
-        self.property_list_view.load_properties(property_addresses, selected=self.current_property_address)
-        for key, state in self._property_run_state.items():
-            property_address = vehicle_lang.PropertyAddress(
-                propertyName=key[0],
-                propertyIndices=list(key[1]),
-            )
-            if state == PropertyRunState.RUNNING:
-                self.property_list_view.set_property_running(property_address)
-            elif state == PropertyRunState.VERIFIED:
-                self.property_list_view.set_property_result(property_address, True)
-            elif state == PropertyRunState.DISPROVEN:
-                self.property_list_view.set_property_result(property_address, False)
-        return property_addresses
-
-    def set_allowed_properties(self, property_names: list[str] | None) -> None:
-        """Restrict displayed properties to those chosen in Verification Options."""
-        if property_names is None:
-            self._allowed_properties = None
-        else:
-            self._allowed_properties = set(property_names)
-        self.refresh_properties()
-
-    @property
-    def is_running(self) -> bool:
-        return self._running
-
-    def begin_verification_run(self) -> None:
-        """Reset verification-run state before a new verification starts."""
-        self._current_operation = "verify"
-        self._json_buffer = ""
-        self._current_property_name = ""
-        self._property_total_queries = 0
-        self._property_completed_queries = 0
-        self._waiting_transition = False
-        self._error_seen = False
-        self._property_run_state.clear()
-        self._running_query_ids.clear()
-        self._query_spinner_timer.stop()
-        self._query_spinner_index = 0
-        self._reset_query_block_displays()
-        self.property_list_view.reset_statuses()
-        self._running = True
-        self.run_state_changed.emit(True)
-
-    def handle_output_chunk(self, tag: str, chunk: str) -> None:
+    @pyqtSlot(str, str)
+    def _gui_process_output_chunk(self, tag: str, chunk: str):
         """Process streamed verification output from the worker thread."""
         if tag == "stderr":
             text = chunk.strip()
@@ -362,13 +257,14 @@ class VerificationTab(QWidget):
                 self.error_message.emit(chunk)
             return
 
-        if self._current_operation == "verify" and tag == "stdout":
+        if tag == "stdout":
             self._process_json_chunk(chunk)
             return
 
         self.log_message.emit(chunk, "")
 
-    def handle_operation_finished(self, return_code: int) -> None:
+    @pyqtSlot(int)
+    def _gui_operation_finished(self, return_code: int):
         """Finalize the verification run after the worker exits."""
         if self._error_seen:
             self._finish_run_state()
@@ -406,13 +302,75 @@ class VerificationTab(QWidget):
 
         if self.current_property_address is not None:
             self._update_results_tab_state(self.current_property_address)
-        QTimer.singleShot(500, self.counter_example_tab.refresh_from_cache)
         self._finish_run_state()
 
+    def _populate_property_list(self) -> list[vehicle_lang.PropertyAddress]:
+        """Populate the verification property list with available property names."""
+        properties = []
+
+        if CACHE_DIR.exists():
+            pattern = "*.vcl-plan"
+            plan_files = list(CACHE_DIR.glob(pattern))
+            properties.extend([f.stem for f in plan_files])
+
+        properties.sort()
+        if self._allowed_properties is not None:
+            properties = [name for name in properties if name in self._allowed_properties]
+
+        property_addresses = [self._property_address_from_name(name) for name in properties]
+        self.property_list_view.load_properties(property_addresses, selected=self.current_property_address)
+        self._update_left_panel_heights()
+        for key, state in self._property_run_state.items():
+            property_address = vehicle_lang.PropertyAddress(
+                propertyName=key[0],
+                propertyIndices=list(key[1]),
+            )
+            if state == PropertyRunState.RUNNING:
+                self.property_list_view.set_property_running(property_address)
+            elif state == PropertyRunState.VERIFIED:
+                self.property_list_view.set_property_result(property_address, True)
+            elif state == PropertyRunState.DISPROVEN:
+                self.property_list_view.set_property_result(property_address, False)
+        return property_addresses
+
+    def set_allowed_properties(self, property_names: list[str] | None) -> None:
+        """Restrict displayed properties to those chosen in Verification Options."""
+        self._model.set_allowed_properties(property_names)
+        self.refresh_properties()
+
+    @property
+    def is_running(self) -> bool:
+        return self._running
+
+    def begin_verification_run(self) -> None:
+        """Reset verification-run state before a new verification starts."""
+        self._model.begin_run()
+        self._query_spinner_timer.stop()
+        self._reset_query_block_displays()
+        self.property_list_view.reset_statuses()
+        self._on_verification_run_state_changed(True)
+
     def _finish_run_state(self) -> None:
-        self._running = False
-        self._current_operation = None
-        self.run_state_changed.emit(False)
+        self._on_verification_run_state_changed(False)
+
+    def _on_verification_run_state_changed(self, running: bool) -> None:
+        """Keep local run state and stop control in sync."""
+        self._model.running = running
+        self._set_stop_button_state(running)
+        self.run_state_changed.emit(running)
+
+    def _set_stop_button_state(self, running: bool) -> None:
+        """Show/enable Stop button only while verification is running."""
+        self.stop_button.setVisible(running)
+        self.stop_button.setEnabled(running)
+
+    def _on_verification_stop_requested(self) -> None:
+        """Request verification stop from the owning window/controller."""
+        if not self._running:
+            return
+        self.stop_button.setEnabled(False)
+        self.status_message.emit("Attempting to stop verify...", 0)
+        self.stop_requested.emit()
     
     def _set_active_property(self, property_address: vehicle_lang.PropertyAddress) -> None:
         self.current_property_address = property_address
@@ -434,7 +392,7 @@ class VerificationTab(QWidget):
             self.graphics_view.setVisible(False)
             self.graphics_view.setUpdatesEnabled(False)
             try:
-                self.property_loader.load_property(property_name, self.cache_location)
+                self.property_loader.load_property(property_name, CACHE_DIR)
                 self._show_first_query()
                 self._fit_graph_view()
             finally:
@@ -599,18 +557,9 @@ class VerificationTab(QWidget):
         """Clear workflow and text tabs"""
         self.workflow_generator.clear_workflow()
         self._clear_text_tabs()
-        self._current_operation = None
-        self._json_buffer = ""
-        self._current_property_name = ""
-        self._property_total_queries = 0
-        self._property_completed_queries = 0
-        self._waiting_transition = False
-        self._error_seen = False
-        self._running = False
-        self._running_query_ids.clear()
+        self._model.clear_runtime_state()
         self._query_spinner_timer.stop()
-        self._query_spinner_index = 0
-        self.run_state_changed.emit(False)
+        self._on_verification_run_state_changed(False)
 
     def refresh_properties(self):
         """Refresh available properties list"""
@@ -638,23 +587,14 @@ class VerificationTab(QWidget):
         key = _address_key(property_address)
         state = self._property_run_state.get(key)
         in_progress = state not in (PropertyRunState.VERIFIED, PropertyRunState.DISPROVEN)
-        if not in_progress:
-            self.counter_example_tab.refresh_from_cache()
-        self._sync_renderer_panel_for_property(property_address, in_progress=in_progress)
+        self._sync_renderer_panel_for_property(property_address)
         self.counter_example_tab.show_property(property_address.propertyName, in_progress=in_progress)
 
     def _sync_renderer_panel_for_property(
         self,
         property_address: vehicle_lang.PropertyAddress,
-        *,
-        in_progress: bool,
     ) -> None:
         """Load renderer controls for the selected property's available counterexamples."""
-        if in_progress:
-            self._renderer_panel.load_properties({})
-            self.counter_example_tab.set_modes({})
-            return
-
         filtered_examples = self.counter_example_tab.get_property_counter_examples(property_address.propertyName)
         self._renderer_panel.load_properties(filtered_examples)
         self.counter_example_tab.set_modes(self._renderer_panel.get_variable_renderers())
@@ -751,10 +691,8 @@ class VerificationTab(QWidget):
 
     def _init_property(self, property_address: vehicle_lang.PropertyAddress):
         """Initialize progress state for a new property."""
-        self._current_property_name = property_address.propertyName
-        self._property_completed_queries = 0
         key = _address_key(property_address)
-        self._property_run_state[key] = PropertyRunState.RUNNING
+        self._model.begin_property(property_address, key)
         self.property_list_view.set_property_running(property_address)
 
     def _event_property_address(self, property_address) -> vehicle_lang.PropertyAddress:
@@ -879,9 +817,7 @@ class VerificationTab(QWidget):
                     f"Property '{property_address.propertyName}' finished",
                     "green",
                 )
-                self._property_run_state[_address_key(property_address)] = (
-                    PropertyRunState.VERIFIED if event.verified else PropertyRunState.DISPROVEN
-                )
+                self._model.finish_property(_address_key(property_address), verified=event.verified)
                 self.property_list_view.set_property_result(property_address, event.verified)
                 self._waiting_transition = True
                 QTimer.singleShot(self._property_pause_ms, self._end_property_transition)

@@ -7,8 +7,8 @@ This module contains verification-specific block types for the node editor.
 
 from abc import ABC, abstractmethod
 from enum import Enum
-from ..styling import dimension as dim
-from ..styling.palette import *
+from .styling import dimension as dim
+from .styling.palette import *
 
 
 class BlockType(Enum):

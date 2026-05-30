@@ -75,6 +75,7 @@ class CodeEditor(QPlainTextEdit):
         mono = QFontDatabase.systemFont(QFontDatabase.FixedFont)
         mono.setPointSize(14)
         self.setFont(mono)
+        self.setPlaceholderText("Enter your Vehicle specification here...")
 
         # Create inline line-number area
         self.line_number_area = QWidget(self)

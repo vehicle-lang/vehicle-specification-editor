@@ -10,12 +10,12 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPen, QColor, QBrush
 
 from .blocks import PropertyBlock, QueryBlock, Status, AndBlock, OrBlock, NotBlock
-from ..base_types import Scene, Socket
-from ..graphics.block_graphics import BlockGraphics
-from ..graphics.socket_graphics import SocketGraphics
-from ..graphics.edge_graphics import BezierEdgeGraphics
-from ..base_types import SocketType
-import vehicle_gui.verification.styling.dimension as dim
+from .base_types import Scene, Socket
+from .graphics.block_graphics import BlockGraphics
+from .graphics.socket_graphics import SocketGraphics
+from .graphics.edge_graphics import BezierEdgeGraphics
+from .base_types import SocketType
+import vehicle_gui.verification.graph.styling.dimension as dim
 
 
 class VerificationWorkflow:
