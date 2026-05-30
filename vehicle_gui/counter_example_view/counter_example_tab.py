@@ -2,12 +2,10 @@ import idx2numpy
 import os
 import time
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QComboBox, QLabel, QTextEdit, QStackedLayout,
-    QPushButton, QFileDialog, QHBoxLayout, QSizePolicy
+    QWidget, QVBoxLayout, QComboBox, QLabel, QFileDialog, QHBoxLayout, QSizePolicy
 )
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QIcon
-from typing import List, Type, Dict
+from typing import Dict
 from collections import defaultdict
 
 from vehicle_gui.vcl_bindings import CACHE_DIR
@@ -16,9 +14,8 @@ from vehicle_gui.counter_example_view.base_renderer import *
 
 from pathlib import Path
 
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QComboBox, QLineEdit, QCheckBox, QFrame, QScrollArea
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QLineEdit, QCheckBox, QFrame, QScrollArea
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QFileDialog
 
 from vehicle_gui.counter_example_view.extract_renderers import load_renderer_classes
@@ -460,20 +457,18 @@ class CounterExampleTab(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.layout = QVBoxLayout()
+        self._all_counter_examples = {}
+        self._active_property_name = None
+        self._active_message = "In progress"
 
-        # Control layout
-        control_layout = QHBoxLayout()
-
-        # Folder display
-        self.folder_label = QLabel(CACHE_DIR)
-        counter_examples_json = decode_counter_examples(CACHE_DIR)
-        control_layout.addWidget(self.folder_label)
-        
-        # Add control layout to main layout
-        self.layout.addLayout(control_layout)
+        self.status_label = QLabel("In progress")
+        self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status_label.setStyleSheet("font-size: 16px; color: #666666;")
+        self.layout.addWidget(self.status_label, 1)
 
         # Main horizontal layout for property loader (left) and content (right)
-        main_horizontal_layout = QHBoxLayout()
+        self.results_container = QWidget(self)
+        main_horizontal_layout = QHBoxLayout(self.results_container)
 
         # Property loader on the left side
         self.property_loader = RendererLoader(parent=self)
@@ -485,22 +480,68 @@ class CounterExampleTab(QWidget):
 
         # Content widget on the right side
         self.content_widget = CounterExampleWidget(parent=self)
-        self.content_widget.set_data(counter_examples_json)
         main_horizontal_layout.addWidget(self.content_widget, 1)  # Give it stretch factor to take remaining space
 
         # Add the horizontal layout to main layout
-        self.layout.addLayout(main_horizontal_layout)
+        self.layout.addWidget(self.results_container, 1)
         self.setLayout(self.layout)
+
+        self.refresh_from_cache()
+        self.show_message("In progress")
 
     def refresh_from_cache(self):
         """Re-read counter examples from the cache directory."""
         if os.path.exists(CACHE_DIR):
-            counter_examples = decode_counter_examples(CACHE_DIR)
-            self.property_loader.load_properties(counter_examples)
-            self.content_widget.set_data(counter_examples)
-            self._on_renderers_changed()
+            self._all_counter_examples = decode_counter_examples(CACHE_DIR)
+            self._refresh_visible_content()
         else:
             print(f"Cache directory {CACHE_DIR} does not exist")
+
+    def show_message(self, message: str) -> None:
+        """Show a status message instead of results."""
+        self._active_message = message
+        self.status_label.setText(message)
+        self.status_label.show()
+        self.results_container.hide()
+
+    def show_property(self, property_name: str | None, in_progress: bool = False) -> None:
+        """Show results for a selected property, or a status message when unavailable."""
+        self._active_property_name = property_name
+        if property_name is None:
+            self.show_message("No properties available")
+            return
+
+        if in_progress:
+            self.show_message("In progress")
+            return
+
+        self._refresh_visible_content()
+
+    def _refresh_visible_content(self) -> None:
+        """Refresh the currently visible property-specific results content."""
+        if self._active_property_name is None:
+            self.show_message(self._active_message)
+            return
+
+        filtered_examples = self._filter_counter_examples(self._active_property_name)
+        if not filtered_examples:
+            self.show_message("No results available")
+            return
+
+        self.property_loader.load_properties(filtered_examples)
+        self.content_widget.set_data(filtered_examples)
+        self.status_label.hide()
+        self.results_container.show()
+        self._on_renderers_changed()
+
+    def _filter_counter_examples(self, property_name: str) -> dict:
+        """Return only counterexample entries for a single property."""
+        prefix = f"{property_name}-assignments-"
+        return {
+            key: value
+            for key, value in self._all_counter_examples.items()
+            if key.startswith(prefix)
+        }
 
     def _on_renderers_changed(self):
         """Handle when renderers change in the property loader."""

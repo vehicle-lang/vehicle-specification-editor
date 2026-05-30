@@ -1,5 +1,6 @@
 import os
 import json
+import vehicle_lang
 
 from PyQt6.QtWidgets import QTabWidget, QTextEdit, QSizePolicy, QWidget, QVBoxLayout, QLabel, QHBoxLayout, QSplitter
 from PyQt6.QtCore import pyqtSignal, Qt
@@ -8,7 +9,6 @@ from pathlib import Path
 from vehicle_gui.counter_example_view.counter_example_tab import CounterExampleTab
 from vehicle_gui.verification_view.property_list_view import VerificationPropertyListView
 from vehicle_gui.verification_view.verification.blocks import QueryBlock
-from vehicle_gui.verification_view.verification.blocks import Status, PropertyQuantifier
 from vehicle_gui.verification_view.graphics.block_graphics import BlockGraphics
 from vehicle_gui.verification_view.graphics.graphics_scene import GraphicsScene
 from vehicle_gui.verification_view.graphics.graphics_view import GraphicsView
@@ -105,6 +105,7 @@ class VerificationTab(QWidget):
         root_layout.setContentsMargins(10, 10, 10, 10)
         root_layout.setSpacing(10)
         self.current_property_name: str | None = None
+        self.current_property_address: vehicle_lang.PropertyAddress | None = None
         self._allowed_properties: set[str] | None = None
         
         # Shared header above the Query/Results tabbed pane.
@@ -195,7 +196,15 @@ class VerificationTab(QWidget):
 
         return widget
         
-    def _populate_property_list(self) -> list[str]:
+    @staticmethod
+    def _property_address_from_name(property_name: str) -> vehicle_lang.PropertyAddress:
+        return vehicle_lang.PropertyAddress(propertyName=property_name, propertyIndices=[])
+
+    @staticmethod
+    def _property_plan_stem(property_address: vehicle_lang.PropertyAddress) -> str:
+        return property_address.propertyName
+
+    def _populate_property_list(self) -> list[vehicle_lang.PropertyAddress]:
         """Populate the verification property list with available property names."""
         properties = []
 
@@ -208,8 +217,9 @@ class VerificationTab(QWidget):
         if self._allowed_properties is not None:
             properties = [name for name in properties if name in self._allowed_properties]
 
-        self.property_list_view.load_properties(properties, selected=self.current_property_name)
-        return properties
+        property_addresses = [self._property_address_from_name(name) for name in properties]
+        self.property_list_view.load_properties(property_addresses, selected=self.current_property_address)
+        return property_addresses
 
     def set_allowed_properties(self, property_names: list[str] | None) -> None:
         """Restrict displayed properties to those chosen in Verification Options."""
@@ -219,20 +229,22 @@ class VerificationTab(QWidget):
             self._allowed_properties = set(property_names)
         self.refresh_properties()
     
-    def _set_active_property(self, property_name: str) -> None:
-        self.current_property_name = property_name
-        self.property_list_view.set_selected_property(property_name)
+    def _set_active_property(self, property_address: vehicle_lang.PropertyAddress) -> None:
+        self.current_property_address = property_address
+        self.current_property_name = property_address.propertyName
+        self.property_list_view.set_selected_property(property_address)
     
-    def _on_property_activated(self, property_name: str):
+    def _on_property_activated(self, property_address: vehicle_lang.PropertyAddress):
         """Handle property row activation from the property view."""
-        if property_name:
-            self._set_active_property(property_name)
-            self._load_property(property_name)
-            self.property_changed.emit(property_name)
+        if property_address:
+            self._set_active_property(property_address)
+            self._load_property(property_address)
+            self.property_changed.emit(property_address.propertyName)
 
-    def _load_property(self, property_name: str):
+    def _load_property(self, property_address: vehicle_lang.PropertyAddress):
         """Load the selected property into the workflow and query viewer."""
-        if property_name:
+        if property_address:
+            property_name = self._property_plan_stem(property_address)
             self.property_loader.load_property(property_name, self.cache_location)
             self._show_first_query()
     
@@ -297,11 +309,16 @@ class VerificationTab(QWidget):
         properties = self._populate_property_list()
         if not properties:
             self.current_property_name = None
+            self.current_property_address = None
             self.workflow_generator.clear_workflow()
             self._set_query_text("Query", "No properties available")
             return
 
-        target = self.current_property_name if self.current_property_name in properties else properties[0]
+        target = (
+            self.current_property_address
+            if self.current_property_address in properties
+            else properties[0]
+        )
         self._set_active_property(target)
         self._load_property(target)
     

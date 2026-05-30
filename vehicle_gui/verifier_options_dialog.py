@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 )
 from vehicle_lang.list import Property
 
+from vehicle_gui.error_handling import show_user_error
 from vehicle_gui.resource_view.property_view import PropertyView
 from vehicle_gui.util import which_all
 
@@ -156,10 +157,18 @@ class VerifierOptionsDialog(QDialog):
     def _accept_if_valid(self) -> None:
         current = self.verifier_dropdown.currentText()
         if current in {self.NO_VERIFIER, self.LOAD_FROM_PATH}:
-            QMessageBox.warning(self, "Verification Error", "Please set the verifier path first.")
+            show_user_error(
+                "Please set the verifier path first.",
+                title="Verification Error",
+                parent=self,
+            )
             return
         if not os.path.isfile(current):
-            QMessageBox.warning(self, "Verification Error", f"Verifier binary not found: {current}")
+            show_user_error(
+                f"Verifier binary not found: {current}",
+                title="Verification Error",
+                parent=self,
+            )
             return
 
         self._selected_verifier_path = current

@@ -14,12 +14,12 @@ from PyQt6 import QtCore
 from PyQt6.QtCore import Qt, pyqtSignal, QObject
 from PyQt6.QtGui import QPen, QColor, QFont, QBrush, QPainterPath, QPainter
 from PyQt6.QtWidgets import QGraphicsItem, QWidget, QGraphicsProxyWidget, QGraphicsTextItem, QVBoxLayout, QGridLayout, \
-    QHBoxLayout, QMessageBox, QStyleOptionGraphicsItem, QGraphicsSceneHoverEvent, QGraphicsSceneMouseEvent
+    QHBoxLayout, QMessageBox, QStyleOptionGraphicsItem, QGraphicsSceneHoverEvent, QGraphicsSceneMouseEvent, \
+    QGraphicsPixmapItem, QApplication, QStyle
 
 import vehicle_gui.verification_view.styling.dimension as dim
 import vehicle_gui.verification_view.styling.palette as palette
-from ..verification.blocks import QueryBlock
-from ..base_types import Block
+from ..verification.blocks import QueryBlock, Block
 
 
 class BlockSignals(QObject):
@@ -46,6 +46,7 @@ class BlockGraphics(QGraphicsItem):
 
         # Init graphics content
         self.title_item = QGraphicsTextItem(self)
+        self.status_icon_item = QGraphicsPixmapItem(self)
         self.graphics_content = QGraphicsProxyWidget(self)
         self.init_graphics_content()
 
@@ -75,7 +76,45 @@ class BlockGraphics(QGraphicsItem):
         self.title_item.setPos(dim.TITLE_PAD, 0)
         graph_title = self.block_ref.get_graph_title() if hasattr(self.block_ref, "get_graph_title") else self.block_ref.title
         self.title_item.setPlainText(graph_title)
-        self.title_item.setTextWidth(self.width - 2 * dim.TITLE_PAD)
+        self.title_item.setTextWidth(self.width - 2 * dim.TITLE_PAD - 16)
+        self._refresh_status_icon()
+
+    def refresh_title(self):
+        """Refresh the displayed block title after model state changes."""
+        graph_title = self.block_ref.get_graph_title() if hasattr(self.block_ref, "get_graph_title") else self.block_ref.title
+        self.title_item.setPlainText(graph_title)
+        self._refresh_status_icon()
+        self.update()
+
+    def _refresh_status_icon(self):
+        """Refresh query completion icon in the title area."""
+        icon_key = None
+        if hasattr(self.block_ref, "get_graph_status_icon"):
+            icon_key = self.block_ref.get_graph_status_icon()
+
+        if icon_key is None:
+            self.status_icon_item.setVisible(False)
+            return
+
+        icon_kind = {
+            "apply": QStyle.StandardPixmap.SP_DialogApplyButton,
+            "cancel": QStyle.StandardPixmap.SP_DialogCancelButton,
+        }.get(icon_key)
+        if icon_kind is None:
+            self.status_icon_item.setVisible(False)
+            return
+
+        icon = QApplication.style().standardIcon(icon_kind)
+        if icon.isNull():
+            self.status_icon_item.setVisible(False)
+            return
+
+        pixmap = icon.pixmap(14, 14)
+        self.status_icon_item.setPixmap(pixmap)
+        x = self.width - dim.TITLE_PAD - pixmap.width()
+        y = (dim.TITLE_HEIGHT - pixmap.height()) / 2
+        self.status_icon_item.setPos(x, y)
+        self.status_icon_item.setVisible(True)
 
     def init_colors(self):
         """
@@ -100,8 +139,9 @@ class BlockGraphics(QGraphicsItem):
             self.setToolTip("Double click to view the query")
 
     def init_flags(self):
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable)
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
+        if isinstance(self.block_ref, QueryBlock):
+            self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable)
+            self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
         self.setAcceptHoverEvents(True)
 
     def open_dock_params(self):

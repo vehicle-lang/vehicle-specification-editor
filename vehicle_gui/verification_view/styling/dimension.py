@@ -37,7 +37,7 @@ ZOOM_RANGE = [0, 10]
 # ------------
 
 # Width values
-BLOCK_BASE_WIDTH = 120
+BLOCK_BASE_WIDTH = 160
 
 # Height values
 BLOCK_BASE_HEIGHT = 35

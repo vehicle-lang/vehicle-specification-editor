@@ -1,9 +1,9 @@
 import sys
 import os
-from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import QTimer
 from vehicle_gui.main_widget import VehicleGUI
 from vehicle_gui import VEHICLE_DIR
+from vehicle_gui.error_handling import SafeApplication, install_exception_hooks, report_exception
 from vehicle_gui.vcl_bindings import CACHE_DIR
 from vehicle_gui.counter_example_view.counter_example_tab import RENDERERS_DIR
 import signal
@@ -57,10 +57,12 @@ def _autoload_wind_controller(editor: VehicleGUI) -> None:
 
         editor._update_verify_button_state()
     except Exception as e:
-        print(f"Autoload failed: {e}")
+        del e
+        report_exception(*sys.exc_info(), title="Autoload Error", parent=editor)
 
 def main():
-    app = QApplication(sys.argv)
+    app = SafeApplication(sys.argv)
+    install_exception_hooks()
     # Set application style
     app.setStyle("Fusion")
     
@@ -74,9 +76,8 @@ def main():
         os._exit(exit_code)
         
     except Exception as e:
-        print(f"Error during application execution: {e}")
-        import traceback
-        traceback.print_exc()
+        del e
+        report_exception(*sys.exc_info(), title="Startup Error")
         os._exit(1)
 
 if __name__ == "__main__":

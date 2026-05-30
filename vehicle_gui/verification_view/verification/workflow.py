@@ -9,9 +9,8 @@ that creates verification graphs from data.
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPen, QColor, QBrush
 
-from .blocks import PropertyBlock, WitnessBlock, QueryBlock, PropertyQuantifier, Status, AndBlock, OrBlock, NotBlock
+from .blocks import PropertyBlock, QueryBlock, Status, AndBlock, OrBlock, NotBlock
 from ..base_types import Scene, Socket
-from ..graphics.graphics_view import GraphicsView
 from ..graphics.block_graphics import BlockGraphics
 from ..graphics.socket_graphics import SocketGraphics
 from ..graphics.edge_graphics import BezierEdgeGraphics
@@ -30,6 +29,7 @@ class VerificationWorkflow:
         # Properties  
         self.property_counter = 0
         self.properties = []    
+        self.query_blocks_by_id = {}
     
     def add_property(self, title=None):
         """Add a property block with vertical hierarchical positioning"""
@@ -74,6 +74,7 @@ class VerificationWorkflow:
             self._position_children_centered(parent_block)
             not_block.update_edges()
             query_block.update_edges()
+            self.query_blocks_by_id[id] = query_block
             return query_block
 
         # Set query Y coordinate (X will be set by centering logic)
@@ -93,28 +94,8 @@ class VerificationWorkflow:
         self._position_children_centered(parent_block)
 
         query_block.update_edges()
+        self.query_blocks_by_id[id] = query_block
         return query_block
-    
-    def add_witness(self, query_block, title=None):
-        """Add a witness block connected to a query with hierarchical positioning"""
-        if title is None:
-            title = "Counter Example" if query_block.is_negated else "Witness"
-        
-        # Position witness directly below the query (hierarchical tree structure)
-        witness_x = query_block.x
-        witness_y = query_block.y + dim.VERTICAL_SPACING
-        
-        # Create the witness block
-        witness_block = WitnessBlock(query_block, title)
-        self._setup_block(witness_block, witness_x, witness_y, [SocketType.INPUT])
-        
-        # Create graphics and connection
-        self._create_block_graphics(witness_block)
-        self._create_edge_graphics(query_block, witness_block)
-        witness_block.update_edges()
-        query_block.update_edges()
-
-        return witness_block
     
     def add_and(self, parent_block):
         """Add an AND block connected to a parent with hierarchical positioning"""
@@ -166,6 +147,7 @@ class VerificationWorkflow:
         self.scene = Scene()
         self.property_counter = 0
         self.properties = []
+        self.query_blocks_by_id = {}
     
     def get_workflow_bounds(self):
         """Get the bounding rectangle of the current workflow"""
@@ -181,11 +163,19 @@ class VerificationWorkflow:
 
     def update_status(self, query_block: QueryBlock, status: Status):
         """Update verification status of a query and its parent property, then repaint"""
-        pass
+        query_block.verification_status = status
+        self._repaint_block(query_block)
+
+    def get_query_block(self, query_id: int) -> QueryBlock | None:
+        """Look up a query block by its verification query ID."""
+        return self.query_blocks_by_id.get(query_id)
     
     def _repaint_block(self, block):
         """Repaint a block's graphics to reflect updated verification status"""
         graphics = block.graphics
+        if graphics is None:
+            return
+
         color_scheme = block.get_color_scheme()
         graphics._pen_default = QPen(QColor(color_scheme[0]))
         graphics._pen_default.setWidth(2)
@@ -196,7 +186,7 @@ class VerificationWorkflow:
         graphics._pen_selected.setStyle(Qt.PenStyle.DotLine)
         graphics._brush_title = QBrush(QColor(color_scheme[3]))
         graphics._brush_background = QBrush(QColor(color_scheme[4]))
-        graphics.update()
+        graphics.refresh_title()
 
     def _create_block_graphics(self, block):
         """Create graphics for a block and add to scene"""

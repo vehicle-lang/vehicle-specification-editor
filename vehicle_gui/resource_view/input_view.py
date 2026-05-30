@@ -3,8 +3,10 @@ from typing import Any
 
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from PyQt6.QtGui import QFont, QFontDatabase, QIcon
-from PyQt6.QtWidgets import QVBoxLayout, QPushButton, QLabel, QLineEdit, QFrame, QFileDialog, QMessageBox, QSizePolicy, QHBoxLayout, QWidget, QScrollArea
+from PyQt6.QtWidgets import QVBoxLayout, QPushButton, QLabel, QLineEdit, QFrame, QFileDialog, QSizePolicy, QHBoxLayout, QWidget, QScrollArea
 from vehicle_lang.list import Dataset, Network, Parameter
+
+from vehicle_gui.error_handling import show_user_error
 
 
 class InputBox(QFrame):
@@ -97,17 +99,17 @@ class InputBox(QFrame):
             try:
                 value = float(value)
             except ValueError:
-                QMessageBox.critical(self, "Invalid Value", "Value must be a number.")
+                show_user_error("Value must be a number.", title="Invalid Value", parent=self)
                 return
         elif self.data_type == "Nat":
             try:
                 value = int(value)
             except ValueError:
-                QMessageBox.critical(self, "Invalid Value", "Value must be a natural number.")
+                show_user_error("Value must be a natural number.", title="Invalid Value", parent=self)
                 return
         elif self.data_type == "Bool":
             if value.lower() not in ["true", "false"]:
-                QMessageBox.critical(self, "Invalid Value", "Value must be 'true' or 'false'.")
+                show_user_error("Value must be 'true' or 'false'.", title="Invalid Value", parent=self)
                 return
             value = value.lower() == "true"
         else:

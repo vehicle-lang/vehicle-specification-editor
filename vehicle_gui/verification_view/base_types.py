@@ -7,7 +7,6 @@ This module contains the base classes for the node editor framework.
 
 from typing import Any
 from enum import Enum
-from .styling import dimension as dim
 
 
 # Core enumerations
@@ -15,55 +14,6 @@ class SocketType(Enum):
     """Socket type enumeration"""
     INPUT = 0
     OUTPUT = 1
-
-
-# Base classes
-class Block:
-    """Base block class for all node types"""
-    def __init__(self):
-        self.id = None
-        self.title = "Block"    
-        self.scene_ref = None           # Reference to the scene this block belongs to
-        self.graphics = None            # Reference to BlockGraphics instance
-        self.inputs = []                # Input sockets
-        self.outputs = []               # Output sockets
-        self.x = 0                      
-        self.y = 0
-
-    def has_parameters(self):
-        """Required method for GraphicsBlock"""
-        return False
-    
-    def get_color_scheme(self):
-        """Return the color scheme for this block type"""
-        # Default color scheme - subclasses should override
-        return ["#304153", "#34475b", "#34475b", "#304153", "#2c2c2c"]
-    
-    def get_socket_colors(self):
-        """Return the socket colors for this block type"""
-        # Default socket colors - subclasses should override  
-        return {"bg_color": "#FFFFFF", "outline_color": "#FFFFFF"}
-    
-    def get_block_width(self):
-        """Return the width for this block type"""
-        # Default width - subclasses can override
-        return dim.BLOCK_BASE_WIDTH
-
-    def get_graph_title(self):
-        """Return the title used for graph rendering."""
-        return self.title
-    
-    def update_edges(self):
-        """Update connected edges when block moves"""
-        for socket in self.sockets:
-            for edge in socket.edges:   
-                edge.update_graphics_position()
-        
-        # Also update any edges in the scene that involve this block
-        if self.scene_ref:
-            for edge in self.scene_ref.edges.values():
-                if (edge.start_skt.block_ref == self or edge.end_skt.block_ref == self):
-                    edge.update_graphics_position()
 
 
 class Socket:

@@ -4,26 +4,22 @@ import asyncio
 from PyQt6.QtWidgets import (QMainWindow, QVBoxLayout, QPushButton, QWidget,
                              QLabel, QFileDialog, QHBoxLayout, QStatusBar, QMessageBox,
                              QSizePolicy, QFrame, QSplitter,
-                             QTabWidget, QProgressBar, QApplication,
+                             QTabWidget, QApplication,
                              QListWidget, QStackedWidget,
                              QDialog)
-from PyQt6.QtCore import Qt, QRunnable, pyqtSlot, QObject, pyqtSignal, QThreadPool, QTimer
+from PyQt6.QtCore import Qt, QRunnable, pyqtSlot, QObject, pyqtSignal, QThreadPool
 from PyQt6.QtGui import QFontDatabase, QIcon, QKeySequence
 import functools
 from typing import Callable
-import json
-import math
 
-import vehicle_lang
 from vehicle_lang.error import VehicleUserError
 
 from vehicle_gui.code_editor import CodeEditor
+from vehicle_gui.error_handling import show_user_error, show_unexpected_error
 from vehicle_gui.verifier_options_dialog import VerifierOptionsDialog
 from vehicle_gui.vcl_bindings import VCLBindings
 from vehicle_gui.verification_view.verification_tab import VerificationTab
 from vehicle_gui.resource_view.input_view import InputView
-
-from vehicle_gui.counter_example_view.counter_example_tab import decode_counter_examples
 
 from vehicle_lang import VERSION 
 
@@ -84,18 +80,8 @@ class VehicleGUI(QMainWindow):
         self.setWindowTitle("Vehicle GUI")
         self.setGeometry(100, 100, 1400, 800)
         self.current_operation = None  # Tracks 'verify'
-        # Buffer for incoming JSON chunks and per-property progress tracking
-        self._json_buffer = ""
-        self.current_property_name = ""
-        self.property_total_queries = 0
-        self.property_completed_queries = 0
-        # Pause duration before starting next property (ms)
-        self.property_pause_ms = 300
-         
         # Track if error dialog has been displayed
         self._error_shown = False
-
-        self._waiting_transition = False
 
         self.thread_pool = QThreadPool()
         self.operation_signals = OperationSignals()
@@ -234,12 +220,12 @@ class VehicleGUI(QMainWindow):
         right_layout.addWidget(self.right_panel_stack)
 
         # Create output box
-        self.query_tab = VerificationTab()
-        output_layout.addWidget(self.query_tab)
+        self.verification_tab = VerificationTab()
+        output_layout.addWidget(self.verification_tab)
 
         # Set size policy for output box
         self.input_view.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.query_tab.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.verification_tab.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.input_view.setMinimumWidth(200)
         input_edit_layout.addLayout(right_layout, 2)
         input_layout.addLayout(input_edit_layout)
@@ -282,11 +268,10 @@ class VehicleGUI(QMainWindow):
         spacer_status.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.status_bar.addWidget(spacer_status)
 
-        # Progress bar
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.progress_bar.setVisible(False)
-        self.status_bar.addPermanentWidget(self.progress_bar)
+        self.verification_tab.log_message.connect(self.append_to_log)
+        self.verification_tab.error_message.connect(self._show_error)
+        self.verification_tab.status_message.connect(self.status_bar.showMessage)
+        self.verification_tab.run_state_changed.connect(self._on_verification_run_state_changed)
 
         # Separator before version and verifier
         sep_group2 = QFrame()
@@ -316,7 +301,7 @@ class VehicleGUI(QMainWindow):
 
     def new_file(self):
         self.editor.clear()
-        self.query_tab.clear()
+        self.verification_tab.clear()
         self.file_path_label.setText("No file opened")
         self.status_bar.showMessage("New file created", 3000)
         self.vcl_path = None
@@ -345,7 +330,12 @@ class VehicleGUI(QMainWindow):
             self._update_verify_button_state()
 
         except Exception as e: 
-            QMessageBox.critical(self, "Open File Error", f"Could not open file: {e}")
+            show_unexpected_error(
+                f"Could not open file: {e}",
+                title="Open File Error",
+                details=traceback.format_exc(),
+                parent=self,
+            )
             self.file_path_label.setText("Error opening file")
             # Clear resources if file fails to load
             self.input_view.clear_input_boxes()         
@@ -374,7 +364,12 @@ class VehicleGUI(QMainWindow):
             self.editor.document().setModified(False) 
         
         except Exception as e:
-            QMessageBox.critical(self, "Save File Error", f"Could not save file: {e}")
+            show_unexpected_error(
+                f"Could not save file: {e}",
+                title="Save File Error",
+                details=traceback.format_exc(),
+                parent=self,
+            )
             self.append_to_problems(f"Error saving file: {e}")
             self.input_view.clear_input_boxes()
             return False   
@@ -424,82 +419,19 @@ class VehicleGUI(QMainWindow):
     @pyqtSlot(str, str)
     def _gui_process_output_chunk(self, tag: str, chunk: str):
         """Processes output chunks received from the worker thread."""
-        if tag == "stderr":
-            # Distinguish warnings vs errors on stderr
-            text = chunk.strip()
-            if text.lower().startswith("warning") or "warning" in text.lower():
-                # Log warnings in yellow without interrupting flow
-                self.append_to_log(chunk, color='yellow')
-            else:
-                # Handle errors via common error handler
-                self._show_error(chunk)
-            return
-
-        if self.current_operation == 'verify' and tag == 'stdout':
-            # Parse JSON chunks for verify operations
-            self._process_json_chunk(chunk)
-            return
-        # Normal stdout: timestamped output
-        self.append_to_log(chunk)
+        self.verification_tab.handle_output_chunk(tag, chunk)
 
     @pyqtSlot(int)
     def _gui_operation_finished(self, return_code: int):
         """Handles the completion of a VCL operation from the worker thread."""
-        self.progress_bar.setVisible(False)  # Hide progress bar when operation completes
-        # If an error dialog was shown during this operation, suppress success/failure logs and clear status
-        if self._error_shown:
-            self.status_bar.clearMessage()
-            self.current_operation = None
-            return
-        self.stop_button.setVisible(False)
-        self.stop_button.setEnabled(False)
+        self.verification_tab.handle_operation_finished(return_code)
 
-        if return_code == 0: # Success
-            msg = f"{self.current_operation.capitalize()} completed successfully."
-            self.status_bar.showMessage(msg, 5000)
-            self.append_to_log(f"\n--- {self.current_operation.capitalize()} finished successfully. ---")
-            # If verify, list any failed properties and their queries
-            if self.current_operation == 'verify':
-                try:
-                    failures = decode_counter_examples()
-                    if failures:
-                        # Group failures by property name
-                        groups = {}
-                        for key, tensor in failures.items():
-                            # key format: '<property>-assignments-<var>'
-                            prop = key.split('-assignments-')[0]
-                            groups.setdefault(prop, []).append((key, tensor))
-                        # Log each property's result
-                        for prop, items in groups.items():
-                            # Property header
-                            self.append_to_log(f"  {prop}", color='red')
-                            # Result line
-                            self.append_to_log(f"    Verifier found a counterexample", color='red')
-                            # Show sample vector for each counterexample variable
-                            for _, tensor in items:
-                                try:
-                                    flat = tensor.flatten()
-                                    sample = flat[:5].tolist()
-                                    self.append_to_log(f"      x: {sample}", color='red')
-                                except Exception:
-                                    self.append_to_log(f"      x: {tensor}", color='red')
-                    else:
-                        # All passed
-                        self.append_to_log("All properties hold - Verifier found no counterexamples", color='green')
-                except Exception:
-                    pass
-        elif return_code == -1: # Stopped by user
-            self.status_bar.showMessage(f"{self.current_operation.capitalize()} stopped by user.", 5000)
-            self.append_to_log(f"\n--- {self.current_operation.capitalize()} stopped by user. ---")
-        else: # Error
-            # Handle error using common error handler
-            self._show_error(f"\n--- {self.current_operation.capitalize()} failed. ---")
-        
-        self.query_tab.refresh_properties()
-        if self.current_operation == "verify":
-            # Wait a moment to ensure all files are written
-            QTimer.singleShot(500, self.query_tab.counter_example_tab.refresh_from_cache)
-        self.current_operation = None
+    @pyqtSlot(bool)
+    def _on_verification_run_state_changed(self, running: bool) -> None:
+        """Keep the window-level operation state aligned with the tab run state."""
+        self.current_operation = "verify" if running else None
+        self.stop_button.setVisible(running)
+        self.stop_button.setEnabled(running)
         self._update_verify_button_state()
 
     def stop_current_operation(self):
@@ -527,39 +459,33 @@ class VehicleGUI(QMainWindow):
         self.input_view.assign_inputs(self.vcl_bindings)
         loaded_resources = self.input_view.get_loaded_inputs()
         if not all(loaded_resources):
-            QMessageBox.warning(self, "Resource Error", "Please load all required resources (networks, datasets, parameters) before compilation/verification")
+            show_user_error(
+                "Please load all required resources (networks, datasets, parameters) before compilation/verification",
+                title="Resource Error",
+                parent=self,
+            )
             return
         
         if operation_name == "verify":
             selected_properties = selected_properties or []
             if not selected_properties:
-                QMessageBox.warning(self, "No Properties Selected", "Please select at least one property to verify.")
+                show_user_error(
+                    "Please select at least one property to verify.",
+                    title="No Properties Selected",
+                    parent=self,
+                )
                 return
-            # Reset progress tracking
-            self._json_buffer = ""
-            self.verify_total_queries = 0
-            self.verify_completed_queries = 0
-            self.progress_bar.setValue(0)
-            self.progress_bar.setMaximum(0)
 
         self.status_bar.showMessage(f"Performing {operation_name.capitalize()}... Please wait.", 0)
         self.verify_button.setEnabled(False)
         self.stop_button.setEnabled(True)
         self.current_operation = operation_name
-        # Show and reset progress bar for operation
-        self.progress_bar.reset()
-        self.progress_bar.setVisible(True)
 
         self.stop_event.clear()  # Clear any previous stop signal
 
         # Set up the operation callback and reset progress for verify
         if operation_name == "verify":
-            # Reset per-property progress tracking
-            self._json_buffer = ""
-            self.current_property_name = ""
-            self.property_total_queries = 0
-            self.property_completed_queries = 0
-            self.progress_bar.reset()
+            self.verification_tab.begin_verification_run()
             operation = functools.partial(
                 self.vcl_bindings.verify,
                 verifier_path=verifier_path,
@@ -586,7 +512,7 @@ class VehicleGUI(QMainWindow):
         verifier_path, selected_properties = verify_options
         self._set_verification_tab_visible(True)
         self.main_tab.setCurrentIndex(self.verification_tab_index)
-        self.query_tab.set_allowed_properties(selected_properties)
+        self.verification_tab.set_allowed_properties(selected_properties)
         self._start_vcl_operation(
             "verify",
             verifier_path=verifier_path,
@@ -649,9 +575,9 @@ class VehicleGUI(QMainWindow):
         self.vcl_path = path
         self.verifier_options_dialog.reset_selected_properties_state()
         self._set_verification_tab_visible(False)
-        self.query_tab.set_allowed_properties(None)
+        self.verification_tab.set_allowed_properties(None)
         self.file_path_label.setText(f"File: {os.path.basename(path)}")
-        self.query_tab.clear() # Clear previous output for new file
+        self.verification_tab.clear() # Clear previous output for new file
         self._update_verify_button_state()
 
     def _set_verification_tab_visible(self, visible: bool) -> None:
@@ -697,117 +623,11 @@ class VehicleGUI(QMainWindow):
         if not first_error:
             return
 
-        QMessageBox.critical(self, "Vehicle Error", message)
+        show_unexpected_error(message, title="Vehicle Error", parent=self)
         self.status_bar.clearMessage()
         self._error_shown = True
         self.stop_current_operation()
         self.stop_button.setVisible(False)
         self.stop_button.setEnabled(False)
-        self.progress_bar.setVisible(False)
         self.current_operation = None
         self._update_verify_button_state()
-
-    def _process_json_chunk(self, chunk: str):
-        """Accumulate and parse complete JSON objects from chunked output."""
-        # Append new data to buffer
-        self._json_buffer += chunk
-        """
-        Accumulate and parse complete JSON objects from chunked output using brace matching.
-        """
-        buf = self._json_buffer
-        pos = 0
-        length = len(buf)
-        # Find JSON objects by matching braces
-        start = buf.find('{', pos)
-        while start != -1 and pos < length:
-            brace_count = 0
-            end = start
-            for i in range(start, length):
-                if buf[i] == '{':
-                    brace_count += 1
-                elif buf[i] == '}':
-                    brace_count -= 1
-                if brace_count == 0:
-                    end = i
-                    candidate = buf[start:end+1]
-                    try:
-                        obj = json.loads(candidate)
-                        self._handle_json_event(obj)
-                    except ValueError:
-                        # Incomplete or invalid JSON
-                        pass
-                    pos = end + 1
-                    break
-            else:
-                # No complete JSON object found
-                break
-            start = buf.find('{', pos)
-        # Retain unprocessed part of buffer
-        self._json_buffer = buf[pos:]
-
-    def _init_property(self, prop: str, total: int):
-        """Initialize progress bar for a new property."""
-        self.current_property_name = prop
-        self.property_total_queries = total
-        self.property_completed_queries = 0
-        self.progress_bar.setMaximum(total)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setFormat(f"{prop}: %v/%m (%p%)")
-
-    def _end_property_transition(self):
-        """End transition pause and allow next property start."""
-        self._waiting_transition = False
-
-    def _handle_json_event(self, event_json):
-        """Update progress bar based on JSON verification events."""
-        # Some JSON chunks may be lists of events
-        if isinstance(event_json, list):
-            for ev in event_json:
-                self._handle_json_event(ev)
-            return
-        
-        event = vehicle_lang.decode_progress_event(event_json) 
-        match event:
-            case vehicle_lang.VerificationStartEvent: 
-                self.append_to_log('Verification started', color='blue')
-            case vehicle_lang.VerificationFinishEvent:
-                self.append_to_log('Verification finished successfully', color='blue')
-            case vehicle_lang.MultiPropertyStartEvent:
-                pname = event.propertyName
-                self.append_to_log(f"Batch start for '{pname}'", color='blue')
-            case vehicle_lang.MultiPropertyFinishEvent:
-                pname = event.propertyName
-                self.append_to_log(f"Batch finish for '{pname}'", color='blue')
-            # Handle per-property progress
-            case vehicle_lang.PropertyStartEvent:
-                prop = event.propertyName
-                total = event.numberOfQueries
-                # Log property start
-                self.append_to_log(f"Property '{prop}' started ({total} queries)", color='green')
-                # Schedule or perform initialization based on transition state
-                def init_prop():
-                    self._init_property(prop, total)
-                if self._waiting_transition:
-                    QTimer.singleShot(self.property_pause_ms, init_prop)
-                else:
-                    init_prop()
-            case vehicle_lang.PropertyFinishEvent:
-                # Ensure progress is complete for this property
-                self.progress_bar.setValue(self.property_total_queries)
-                self.append_to_log(f"Property '{self.current_property_name}' finished", color='green')
-                # Enter transition pause before next property
-                self._waiting_transition = True
-                QTimer.singleShot(self.property_pause_ms, self._end_property_transition)
-            case vehicle_lang.QueryStartEvent:
-                qid = event.queryID
-                self.append_to_log(f"Query {qid} started", color='black')
-                # Show halfway progress if available
-                if self.property_total_queries > 0:
-                    half_value = math.ceil(self.property_completed_queries + 0.5)
-                    self.progress_bar.setValue(half_value)
-            case vehicle_lang.QueryFinishEvent:
-                qid = event.queryID
-                # Increment completed queries
-                self.property_completed_queries += 1
-                self.progress_bar.setValue(self.property_completed_queries)
-                self.append_to_log(f"Query {qid} finished", color='black')

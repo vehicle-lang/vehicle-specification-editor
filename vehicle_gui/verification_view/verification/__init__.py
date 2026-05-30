@@ -9,11 +9,10 @@ This package contains all verification-specific logic including:
 """
 
 from .workflow import VerificationWorkflow
-from .blocks import PropertyBlock, QueryBlock, WitnessBlock
+from .blocks import PropertyBlock, QueryBlock
 
 __all__ = [
     'VerificationWorkflow',
     'PropertyBlock',
-    'QueryBlock',
-    'WitnessBlock'
+    'QueryBlock'
 ]

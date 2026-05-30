@@ -12,8 +12,7 @@ It's advisable to run ``pip install .`` first as this will ensure you have the c
 
 ### Debugging
 
-To Debug the application, copy the `__main__.py` to the root of the repository. From this new `__main__` running any python debugger will produce the expected results. \
-**Remember to remove or  the extra `__main__` before commiting**
+To debug the application, run [vehicle_gui/__main__.py](vehicle_gui/__main__.py) directly from your Python debugger.
 
 ### Working with a non-published version of Vehicle
 
