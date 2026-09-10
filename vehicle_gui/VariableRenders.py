@@ -9,6 +9,10 @@ from typing import List, Optional, Type
 from pathlib import Path
 from vehicle_gui.settings import RENDERERS_DIR
 
+"""
+This file lives at the top level as users should be able to import this and write their own renderers
+without needing to know about the internal structure of the GUI components.
+"""
 
 ######################################
 ## Abstract interface for Renderers ##

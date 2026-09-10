@@ -17,9 +17,9 @@ from PyQt6.QtGui import QPen, QColor, QPainter, QPolygonF, QPainterPath
 from PyQt6 import QtCore, QtGui
 from PyQt6.QtWidgets import QGraphicsPathItem, QStyleOptionGraphicsItem
 
-import vehicle_gui.verification.graph.styling.dimension as dim
-import vehicle_gui.verification.graph.styling.palette as palette
-from ..base_types import Edge, SocketType
+import vehicle_gui.utils.graph.dimension as dim
+import vehicle_gui.utils.graph.palette as palette
+from .base_types import Edge, SocketType
 
 
 class EdgeGraphics(QGraphicsPathItem):

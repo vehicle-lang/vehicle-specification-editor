@@ -3,7 +3,7 @@ from collections import defaultdict
 from vehicle_lang.list import PropertySummary
 
 from vehicle_gui.components.VariableRendererWidget import VariableRendererWidget
-from vehicle_gui.counter_example_view.variable_renderer import QWidget, Qt
+from vehicle_gui.VariableRenders import QWidget, Qt
 
 
 from PyQt6.QtCore import Qt, pyqtSignal
@@ -49,7 +49,7 @@ class PropertyBox(QFrame):
         self.prop_checkbox.setChecked(checked)
 
 
-class PropertyDisplayWidget(QWidget):
+class QuantifiedVariableDisplayWidget(QWidget):
     """
     Widget for displaying properties and their variables with renderer selection. 
     """
@@ -57,16 +57,18 @@ class PropertyDisplayWidget(QWidget):
 
     def __init__(self, parent, properties: List[PropertySummary]):
         super().__init__(parent)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+
         self.property_widgets = {}
         self._variable_renderers = {}
         self._is_syncing = False  # Flag to prevent recursive synchronization
-
+        
         # Create scrollable area for properties
         self.scroll_area = QScrollArea()
         self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-
+        
         self.content_widget = QWidget()
         self.content_layout = QVBoxLayout(self.content_widget)
         self.content_layout.setAlignment(Qt.AlignmentFlag.AlignTop)

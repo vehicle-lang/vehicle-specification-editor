@@ -6,24 +6,36 @@ that creates verification graphs from data.
 
 """
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QPen, QColor, QBrush
+from PyQt6.QtWidgets import QWidget
+from vehicle_lang import PropertyAddress, QueryAddress
+from vehicle_lang import QueryAddress
+
+from vehicle_gui.settings import CACHE_DIR
 
 from .blocks import PropertyBlock, QueryBlock, Status, AndBlock, OrBlock, NotBlock
-from .base_types import Scene, Socket
-from .graphics.block_graphics import BlockGraphics
-from .graphics.socket_graphics import SocketGraphics
-from .graphics.edge_graphics import BezierEdgeGraphics
-from .base_types import SocketType
-import vehicle_gui.verification.graph.styling.dimension as dim
+from ..utils.graph.base_types import Scene, Socket
 
+from ..utils.graph.view import GraphicsView
+from ..utils.graph.scene import GraphicsScene
+from ..utils.graph.block import BlockGraphics
+from ..utils.graph.socket import SocketGraphics
+from ..utils.graph.edge import BezierEdgeGraphics
+from ..utils.graph.base_types import SocketType
+import vehicle_gui.utils.graph.dimension as dim
 
-class VerificationWorkflow:
+class VerificationWorkflowSignals(QObject):
+    query_selected = pyqtSignal(QueryAddress)
+    query_deselected = pyqtSignal()
+
+class VerificationWorkflow():
     """High-level manager for verification workflows with hierarchical tree layout"""
     
-    def __init__(self, graphics_scene, graphics_view):
-        self.graphics_scene = graphics_scene
-        self.graphics_view = graphics_view
+    def __init__(self):
+        self.signals = VerificationWorkflowSignals()
+        self.graphics_scene = GraphicsScene()
+        self.graphics_view = GraphicsView(self.graphics_scene)
         self.scene = Scene()
 
         # Properties  
@@ -283,3 +295,37 @@ class VerificationWorkflow:
         block.inputs = [s for s in block.sockets if s.s_type == SocketType.INPUT]
         block.outputs = [s for s in block.sockets if s.s_type == SocketType.OUTPUT]
         return self.scene.add_block(block)
+
+    def _load_property(self, property_address: PropertyAddress):
+        """Load the selected property into the workflow and query viewer."""
+        if property_address:
+            property_name = self._property_plan_stem(property_address)
+            self.graphics_view.setVisible(False)
+            self.graphics_view.setUpdatesEnabled(False)
+            try:
+                self.property_loader.load_property(property_name, CACHE_DIR)
+                self._show_first_query()
+                self._fit_graph_view()
+            finally:
+                self.graphics_view.setUpdatesEnabled(True)
+                self.graphics_view.setVisible(True)
+                self.graphics_view.viewport().update()
+
+    def _fit_graph_view(self):
+        """Fit and center the workflow graph so all nodes are visible."""
+        bounds = self.graphics_scene.itemsBoundingRect()
+        if not bounds.isValid() or bounds.isEmpty():
+            return
+
+        margin = 80
+        target = bounds.adjusted(-margin, -margin, margin, margin)
+        self.graphics_scene.setSceneRect(target)
+
+        old_transform_anchor = self.graphics_view.transformationAnchor()
+        old_resize_anchor = self.graphics_view.resizeAnchor()
+        self.graphics_view.setTransformationAnchor(self.graphics_view.ViewportAnchor.AnchorViewCenter)
+        self.graphics_view.setResizeAnchor(self.graphics_view.ViewportAnchor.AnchorViewCenter)
+        self.graphics_view.fitInView(target, Qt.AspectRatioMode.KeepAspectRatio)
+        self.graphics_view.centerOn(target.center())
+        self.graphics_view.setTransformationAnchor(old_transform_anchor)
+        self.graphics_view.setResizeAnchor(old_resize_anchor)

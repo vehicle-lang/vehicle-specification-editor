@@ -1,5 +1,5 @@
 from PyQt6.QtCore import QTimer, Qt, pyqtSignal
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QStyle, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QStyle, QVBoxLayout, QWidget
 import vehicle_lang
 
 
@@ -95,7 +95,7 @@ class _PropertyRow(QFrame):
             self._status_label.setPixmap(icon.pixmap(14, 14))
 
 
-class VerificationPropertyListView(QScrollArea):
+class ActivePropertiesWidget(QScrollArea):
     """Scrollable single-selection property list for the Verification tab."""
 
     property_activated = pyqtSignal(object)
@@ -112,6 +112,7 @@ class VerificationPropertyListView(QScrollArea):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
         self._spinner_timer = QTimer(self)
         self._spinner_timer.setInterval(120)

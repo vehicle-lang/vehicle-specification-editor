@@ -7,8 +7,10 @@ This module contains verification-specific block types for the node editor.
 
 from abc import ABC, abstractmethod
 from enum import Enum
-from .styling import dimension as dim
-from .styling.palette import *
+
+from vehicle_gui.utils.graph.block import Block
+from ..utils.graph import dimension as dim
+from ..utils.graph.palette import *
 
 
 class BlockType(Enum):
@@ -37,63 +39,10 @@ PALETTE = {
 }
 
 
-class Block(ABC):
-    """Base block class for all verification node types."""
+class VerificationBlock(Block):
+    pass
 
-    def __init__(self):
-        self.id = None
-        self.title = "Block"
-        self.scene_ref = None
-        self.graphics = None
-        self.inputs = []
-        self.outputs = []
-        self.x = 0
-        self.y = 0
-
-    @abstractmethod
-    def get_block_type(self) -> BlockType:
-        """Return the block type for palette lookup and UI behavior."""
-
-    def has_parameters(self):
-        return False
-
-    def get_color_scheme(self):
-        block_type = self.get_block_type()
-        if block_type in PALETTE:
-            return PALETTE[block_type][0]
-        return ["#304153", "#34475b", "#34475b", "#304153", "#2c2c2c"]
-
-    def get_socket_colors(self):
-        block_type = self.get_block_type()
-        if block_type in PALETTE:
-            return PALETTE[block_type][1]
-        return {"bg_color": "#FFFFFF", "outline_color": "#FFFFFF"}
-
-    # Alias methods kept for naming consistency with UK spelling.
-    def get_colour_scheme(self):
-        return self.get_color_scheme()
-
-    def get_socket_colours(self):
-        return self.get_socket_colors()
-
-    def get_block_width(self):
-        return dim.BLOCK_BASE_WIDTH
-
-    def get_graph_title(self):
-        return self.title
-
-    def update_edges(self):
-        for socket in self.sockets:
-            for edge in socket.edges:
-                edge.update_graphics_position()
-
-        if self.scene_ref:
-            for edge in self.scene_ref.edges.values():
-                if edge.start_skt.block_ref == self or edge.end_skt.block_ref == self:
-                    edge.update_graphics_position()
-
-
-class OrBlock(Block):
+class OrBlock(VerificationBlock):
     """Block representing a disjunction (OR) in verification properties"""
     def __init__(self, parent=None):
         super().__init__()
@@ -105,7 +54,7 @@ class OrBlock(Block):
     def get_block_type(self) -> BlockType:
         return BlockType.OR
     
-class NotBlock(Block):
+class NotBlock(VerificationBlock):
     """Block representing negation in verification properties"""
     def __init__(self, parent=None):
         super().__init__()
@@ -116,7 +65,7 @@ class NotBlock(Block):
     def get_block_type(self) -> BlockType:
         return BlockType.NOT
 
-class AndBlock(Block):
+class AndBlock(VerificationBlock):
     """Block representing a conjunction (AND) in verification properties"""
     def __init__(self, parent=None):
         super().__init__()
@@ -128,7 +77,7 @@ class AndBlock(Block):
     def get_block_type(self) -> BlockType:
         return BlockType.AND
 
-class PropertyBlock(Block):
+class PropertyBlock(VerificationBlock):
     """Block representing a high-level verification property"""
     def __init__(self, title="Property"):
         super().__init__()
@@ -140,7 +89,7 @@ class PropertyBlock(Block):
     def get_block_type(self) -> BlockType:
         return BlockType.PROPERTY
 
-class QueryBlock(Block):
+class QueryBlock(VerificationBlock):
     """Block representing a verification query"""
     def __init__(self, id, parent, path, is_negated=False):
         super().__init__()

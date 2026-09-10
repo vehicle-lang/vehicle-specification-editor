@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt
 from typing import Dict
 
 from vehicle_gui.settings import CACHE_DIR
-from vehicle_gui.counter_example_view.variable_renderer import *
+from vehicle_gui.VariableRenders import *
 
 
 
@@ -186,7 +186,7 @@ class CounterExampleWidget(QWidget):
         self.current_var_name = '-'.join(key_parts[assignments_idx + 1:])
 
 
-class CounterExampleTab(QWidget):
+class PropertyResultsWidget(QWidget):
     """Main tab widget for counterexample visualization."""
     def __init__(self, parent=None):
         super().__init__(parent)

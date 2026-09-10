@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import List
+from PyQt6.QtCore import QObject, pyqtSignal
 
 import vehicle_lang
 from vehicle_lang.list import PropertySummary
@@ -15,6 +16,15 @@ class PropertyRunState(Enum):
     RUNNING = "running"
     VERIFIED = "verified"
     DISPROVEN = "disproven"
+
+class VerificationModelSignals(QObject):
+    """Verification node editor widget with property navigation."""
+    property_changed = pyqtSignal(str)
+    log_message = pyqtSignal(str, str)
+    error_message = pyqtSignal(str)
+    status_message = pyqtSignal(str, int)
+    run_state_changed = pyqtSignal(bool)
+    stop_requested = pyqtSignal()
 
 
 @dataclass
@@ -37,6 +47,7 @@ class VerificationModel:
     running_query_ids: set[int] = field(default_factory=set)
 
     def __init__(self, properties: List[PropertySummary]):
+        self.signals = VerificationModelSignals()
         self._properties = properties
         self.json_buffer = ""
 

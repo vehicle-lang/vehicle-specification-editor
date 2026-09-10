@@ -11,9 +11,9 @@ from PyQt6.QtCore import QRectF
 from PyQt6.QtGui import QColor, QPen, QBrush, QPainter
 from PyQt6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem
 
-import vehicle_gui.verification.graph.styling.dimension as dim
-import vehicle_gui.verification.graph.styling.palette as palette
-from ..base_types import Socket
+import vehicle_gui.utils.graph.dimension as dim
+import vehicle_gui.utils.graph.palette as palette
+from .base_types import Socket
 
 
 class SocketGraphics(QGraphicsItem):

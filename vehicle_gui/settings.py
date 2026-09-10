@@ -1,6 +1,6 @@
 import os
 
-from vehicle_gui.counter_example_view.variable_renderer import Path
+from vehicle_gui.VariableRenders import Path
 from pathlib import Path
 
 VEHICLE_DIR = os.path.join(os.path.expanduser("~"), ".vehicle", "GUI")

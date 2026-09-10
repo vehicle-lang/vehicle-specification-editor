@@ -1,4 +1,4 @@
-from vehicle_gui.counter_example_view.variable_renderer import QLabel, QWidget, Qt, Type, VariableRenderer, load_renderer_classes
+from vehicle_gui.VariableRenders import QLabel, QWidget, Qt, Type, VariableRenderer, load_renderer_classes
 
 
 from PyQt6.QtCore import Qt, pyqtSignal

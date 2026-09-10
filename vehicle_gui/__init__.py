@@ -1,4 +1,4 @@
-from vehicle_gui.counter_example_view.variable_renderer import VariableRenderer
+from vehicle_gui.VariableRenders import VariableRenderer
 
 __all__ = ["VariableRenderer"]
 

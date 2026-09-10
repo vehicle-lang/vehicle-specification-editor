@@ -11,8 +11,6 @@ class SelectionBox(QFrame):
     def __init__(self, item_name: str, item_type: str, parent: QWidget | None = None):
         super().__init__(parent)
         self.item_name = item_name
-        self.setFrameStyle(QFrame.Shape.Box)
-        self.setLineWidth(1)
         
         layout = QVBoxLayout()
         layout.setContentsMargins(8, 8, 8, 8)

@@ -7,13 +7,13 @@ Original author: Andrea Gimelli, Giacomo Rosato, Stefano Demarchi
 
 """
 
-from PyQt6.QtCore import Qt, QTimer, QPointF, QRectF, QPropertyAnimation, QObject
+from PyQt6.QtCore import Qt, QTimer, QPointF, QRectF
 from PyQt6.QtGui import QPainter
 from PyQt6 import QtGui
 from PyQt6.QtWidgets import QGraphicsView
 
-import vehicle_gui.verification.graph.styling.dimension as dim
-from .graphics_scene import GraphicsScene
+import vehicle_gui.utils.graph.dimension as dim
+from .scene import GraphicsScene
 
 
 class GraphicsView(QGraphicsView):

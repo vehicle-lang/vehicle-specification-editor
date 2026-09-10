@@ -10,21 +10,74 @@ Original author: Andrea Gimelli, Giacomo Rosato, Stefano Demarchi
 
 """
 
+from abc import ABC, abstractmethod
+
 from PyQt6 import QtCore
 from PyQt6.QtCore import Qt, pyqtSignal, QObject
 from PyQt6.QtGui import QPen, QColor, QFont, QBrush, QPainterPath, QPainter
-from PyQt6.QtWidgets import QGraphicsItem, QWidget, QGraphicsProxyWidget, QGraphicsTextItem, QVBoxLayout, QGridLayout, \
-    QHBoxLayout, QMessageBox, QStyleOptionGraphicsItem, QGraphicsSceneHoverEvent, QGraphicsSceneMouseEvent, \
+from PyQt6.QtWidgets import QGraphicsItem, QGraphicsProxyWidget, QGraphicsTextItem, QStyleOptionGraphicsItem, QGraphicsSceneHoverEvent, QGraphicsSceneMouseEvent, \
     QGraphicsPixmapItem, QApplication, QStyle
 
-import vehicle_gui.verification.graph.styling.dimension as dim
-import vehicle_gui.verification.graph.styling.palette as palette
-from ..blocks import QueryBlock, Block
+import vehicle_gui.utils.graph.dimension as dim
+import vehicle_gui.utils.graph.palette as palette
 
 
 class BlockSignals(QObject):
     """Signal emitter for block events"""
-    query_double_clicked = pyqtSignal(str, str)  # path, title
+    block_clicked = pyqtSignal(str, str)  # path, title
+
+
+
+class Block(ABC):
+    """Base block class for all verification node types."""
+
+    def __init__(self):
+        self.id = None
+        self.title = "Block"
+        self.scene_ref = None
+        self.graphics = None
+        self.inputs = []
+        self.outputs = []
+        self.x = 0
+        self.y = 0
+
+    @abstractmethod
+    def get_color_scheme(self):
+        ...
+
+    @abstractmethod
+    def get_socket_colors(self):
+        ...
+
+    @abstractmethod
+    def is_movable(self) -> bool:
+        ...
+    
+    def has_parameters(self):
+        return False
+
+    # Alias methods kept for naming consistency with UK spelling.
+    def get_colour_scheme(self):
+        return self.get_color_scheme()
+
+    def get_socket_colours(self):
+        return self.get_socket_colors()
+
+    def get_block_width(self):
+        return dim.BLOCK_BASE_WIDTH
+
+    def get_graph_title(self):
+        return self.title
+
+    def update_edges(self):
+        for socket in self.sockets:
+            for edge in socket.edges:
+                edge.update_graphics_position()
+
+        if self.scene_ref:
+            for edge in self.scene_ref.edges.values():
+                if edge.start_skt.block_ref == self or edge.end_skt.block_ref == self:
+                    edge.update_graphics_position()
 
 
 class BlockGraphics(QGraphicsItem):
@@ -135,11 +188,9 @@ class BlockGraphics(QGraphicsItem):
 
         # Init title card after setting the correct widget width
         self.init_title()
-        if isinstance(self.block_ref, QueryBlock):
-            self.setToolTip("Double click to view the query")
 
     def init_flags(self):
-        if isinstance(self.block_ref, QueryBlock):
+        if self.block_ref.is_movable():
             self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable)
             self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
         self.setAcceptHoverEvents(True)
@@ -149,7 +200,7 @@ class BlockGraphics(QGraphicsItem):
 
     def hoverEnterEvent(self, event: 'QGraphicsSceneHoverEvent') -> None:
         self.hover = True
-        if isinstance(self.block_ref, QueryBlock):
+        if self.block_ref.is_movable():
             self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.update()
 
@@ -167,11 +218,11 @@ class BlockGraphics(QGraphicsItem):
 
         self.block_ref.update_edges()
 
-    def mouseDoubleClickEvent(self, event: 'QGraphicsSceneMouseEvent') -> None:
-        if isinstance(self.block_ref, QueryBlock) and hasattr(self.block_ref, "path"):
+    def mouseClickEvent(self, event: 'QGraphicsSceneMouseEvent') -> None:
+        if self.block_ref.is_movable() and hasattr(self.block_ref, "path"):
             # Emit signal to hierarchical output
             tab_title = f"{self.block_ref.title} - {self.block_ref.path.split('/')[-1]}"
-            self.signals.query_double_clicked.emit(self.block_ref.path, tab_title)
+            self.signals.block_clicked.emit(self.block_ref.path, tab_title)
 
 
     def paint(self, painter: 'QPainter', option: 'QStyleOptionGraphicsItem', widget=None) -> None:
@@ -234,5 +285,4 @@ class BlockGraphics(QGraphicsItem):
             The area in which the click triggers the item
 
         """
-
         return QtCore.QRectF(0, 0, self.width, self.height).normalized()
