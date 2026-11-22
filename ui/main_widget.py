@@ -346,20 +346,22 @@ class VCLEditor(QMainWindow):
         )
         if not file_path:
             return
-        try:
-            with open(file_path, 'r', encoding='utf-8') as file:
-                self.editor.setPlainText(file.read())
-            self.status_bar.showMessage(f"Opened: {file_path}", 3000)
-            self.set_vcl_path(file_path)
+        # try:
+        with open(file_path, 'r', encoding='utf-8') as file:
+            self.editor.setPlainText(file.read())
+        self.status_bar.showMessage(f"Opened: {file_path}", 3000)
+        self.set_vcl_path(file_path)
 
-            if not self.is_valid_vcl():
-                return
-            self.load_resources()               # Regenerate resource inputs and properties
+        if not self.is_valid_vcl():
+            return
 
-        except Exception as e: 
-            QMessageBox.critical(self, "Open File Error", f"Could not open file: {e}")
-            self.file_path_label.setText("Error opening file")
-            self.clear_resource_boxes()         # Clear resources if file fails to load
+        self.vcl_bindings = VCLBindings.deserialise(file_path)
+        self.load_resources()               # Regenerate resource inputs and properties
+
+        # except Exception as e: 
+        #     QMessageBox.critical(self, "Open File Error", f"Could not open file: {e}")
+        #     self.file_path_label.setText("Error opening file")
+        #     self.clear_resource_boxes()         # Clear resources if file fails to load
 
         # Load properties
         self.regenerate_properties()
@@ -399,7 +401,9 @@ class VCLEditor(QMainWindow):
         # Remember selected properties
         selected_properties = self.property_selector.selected_properties()
         self.regenerate_properties(selected_properties)
-        return True                            
+        self.assign_resources()
+        self.vcl_bindings.serialise()
+        return True
 
     def save_before_operation(self):
         if not self.vcl_path or self.editor.document().isModified():
@@ -568,19 +572,42 @@ class VCLEditor(QMainWindow):
         
         # Generate resource boxes
         try:
+            self.vcl_bindings.vcl_path = self.vcl_path
             resources = self.vcl_bindings.resources()
-            variables = self.vcl_bindings.variables()
 
-            for entry in resources + variables:
-                name = entry.get("name")
-                type_ = entry.get("tag")
-                data_type = entry.get("typeText", None)
-                if not name or not type_:
-                    print(f"Skipping resource entry with missing name or type: {entry}")
-                    continue
-                box = ResourceBox(name, type_, data_type=data_type)
+            for network in resources.networks:
+                box = ResourceBox(network.name, "Network", data_type=network.typeText)
                 self.resource_layout.addWidget(box)
                 self.resource_boxes.append(box)
+
+            for dataset in resources.datasets:
+                box = ResourceBox(dataset.name, "Dataset", data_type=dataset.typeText)
+                self.resource_layout.addWidget(box)
+                self.resource_boxes.append(box)
+
+            for parameter in resources.parameters:
+                box = ResourceBox(parameter.name, "Parameter", data_type=parameter.typeText)
+                self.resource_layout.addWidget(box)
+                self.resource_boxes.append(box)
+
+            for property in resources.properties:
+                box = ResourceBox(property.name, "Property", data_type=property.typeText)
+                self.resource_layout.addWidget(box)
+                self.resource_boxes.append(box)
+
+
+            # variables = self.vcl_bindings.variables()
+
+            # for entry in resources, variables:
+            #     name = entry[1].name
+            #     type_ = entry.get("tag")
+            #     data_type = entry[1].typeText
+            #     if not name or not type_:
+            #         print(f"Skipping resource entry with missing name or type: {entry}")
+            #         continue
+            #     box = ResourceBox(name, type_, data_type=data_type)
+            #     self.resource_layout.addWidget(box)
+            #     self.resource_boxes.append(box)
                 
         except Exception as e:
             tb_str = traceback.format_exc()
@@ -625,6 +652,7 @@ class VCLEditor(QMainWindow):
     def regenerate_properties(self, selected_properties=None):
         """Regenerate property selector, preserving any previously selected values."""
         try:
+            self.vcl_bindings.vcl_path = self.vcl_path
             properties = self.vcl_bindings.properties()
             self.property_selector.load_properties(properties)
 
@@ -656,7 +684,7 @@ class VCLEditor(QMainWindow):
     # --- Utility Methods ---
 
     def set_vcl_path(self, path):
-        self.vcl_bindings.clear() # Clear any old bindings/data
+        # self.vcl_bindings.clear() # Clear any old bindings/data # TODO: Check if this is required
         self.vcl_bindings.vcl_path = path
         self.vcl_path = path
         self.file_path_label.setText(f"File: {os.path.basename(path)}")

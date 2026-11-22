@@ -1,7 +1,7 @@
 import sys
 import json
 from vehicle_lang.error import VehicleError
-from vehicle_lang.list import list
+from vehicle_lang.list import ParameterSummary, PropertySummary, list_entities
 from typing import Union
 from pathlib import Path
 
@@ -29,7 +29,8 @@ def list_properties(specification: Union[str, Path]) -> str:
     :return: list of entities as JSON.
     """
     try:
-        result = json.loads(list(specification))
+        print(f"properties {list_entities(specification).properties}")
+        result = json.loads(specification)
         filtered_items = []
         for item in result:
             item_tag = item["tag"]            
@@ -61,7 +62,8 @@ def get_properties_info(specification: Union[str, Path]) -> str:
     :return: properties info.
     """
     try:
-        properties_json = json.loads(list_properties(specification))
+        properties = list_entities(specification)
+        # properties_json = json.loads(list_properties(specification))
         properties_info = []
         for item in properties_json:
             quantified_var_names = [var["sharedData"]["name"] for var in item["contents"]["quantifiedVariables"]]
