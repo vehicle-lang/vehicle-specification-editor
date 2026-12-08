@@ -1,12 +1,8 @@
-import os
-
-from vehicle_gui.VariableRenders import Path
 from pathlib import Path
 
-VEHICLE_DIR = os.path.join(os.path.expanduser("~"), ".vehicle", "GUI")
-CACHE_DIR = Path(VEHICLE_DIR) / "cache"
-RENDERERS_DIR = Path(VEHICLE_DIR) / "renderers"
+VEHICLE_DIR = Path.home() / ".vehicle" / "GUI"
+SPECS_DIR = VEHICLE_DIR / "specs"
+RENDERERS_DIR = VEHICLE_DIR / "renderers"
 
-os.makedirs(VEHICLE_DIR, exist_ok=True)
-os.makedirs(CACHE_DIR, exist_ok=True)
-os.makedirs(RENDERERS_DIR, exist_ok=True)
+SPECS_DIR.mkdir(parents=True, exist_ok=True)
+RENDERERS_DIR.mkdir(parents=True, exist_ok=True)

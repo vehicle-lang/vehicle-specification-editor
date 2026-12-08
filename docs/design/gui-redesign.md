@@ -1,0 +1,219 @@
+# GUI redesign: implementation spec
+
+Status: design agreed, not yet implemented (December 2026).
+
+This document records the redesign of the Vehicle specification editor, worked out in a design session. It covers what each screen does, the decisions behind it, what it needs from `vehicle_lang`, and a suggested order of work.
+
+**Mock-ups:** https://claude.ai/artifact/VKm48iF8NFpvU4TM81jaBz (Design canvas, private to its owner; share it from the canvas if others need it). The "Application" page is the current design; the "First draft" page is superseded. Each section below names the artboards it refers to.
+
+Most numbers in the mock-ups are real: acasXu (`acasXu_1_7.onnx`) and windController were run through Marabou with a 120 s time limit. Screens marked *illustrative* use made-up data because no example covers that case (hundreds of queries, 500 sub-properties, Search).
+
+---
+
+## 1. Principles
+
+- **Fits a medium laptop.** Every screen is designed at 1366×768.
+- **Buildable in Qt.** Light theme only. Flat colours, 1px borders, rounded corners; no shadows, blur or gradients, so everything is reproducible with Qt style sheets (QSS). The dotted background of the query tree is a custom paint in `QGraphicsView.drawBackground`.
+- **Plain language by default, detail on request.** The standard view never mentions queries. Queries, query files and raw solver answers live behind the Details tab.
+- **Nothing blocks the GUI thread.** Verification already runs on a background thread (see section 8); the redesign keeps every long operation there.
+
+### Code principles
+
+These apply to all implementation work on the redesign.
+
+- **Small classes with clear responsibilities.** Prefer several small, well-named Python classes, each owning one concern, over large classes or modules that mix UI, state and I/O. The code should be easy to read and maintain.
+- **Fix the abstraction, not the symptom.** When a change runs into a poor abstraction (a global, a hard-coded value, state in the wrong owner, dead code), restructure it instead of adding a short-term workaround.
+- **Delete dead code** rather than port it, once its replacement exists.
+
+## 2. Window structure
+
+| Area | Contents |
+|---|---|
+| Left sidebar (64px) | App mark; **Spec** and **Verify** views; Settings at the bottom. |
+| Toolbar (48px) | File name with ▾ (switches spec); "Saved" / "1 error" labels; **Search ▾** and **Verify ▾** split buttons. |
+| Content | The current view. |
+| Status bar (24px) | Cursor position or run status on the left; Vehicle and editor versions on the right. |
+
+- **No menu bar.** There would be nothing under Edit, View or Help.
+- **One spec per window / project.** Users work on a single spec at a time.
+- **Switching specs** (*SpecSwitch*): clicking the file name opens a menu: recent specs (current one ticked, folder shown under each name), then New specification (Ctrl+N), Open… (Ctrl+O), Save as… (Ctrl+Shift+S). Save stays on Ctrl+S.
+- **Start screen** (*Start*), shown when no spec is open: New specification, Open…, and recent specs with a summary of their last results (e.g. "3 hold · 5 fail · 2 undecided").
+- **Split buttons.** Each has a main action ("Search all", "Verify all") and a ▾ for its settings, with a one-line settings summary under the label (e.g. "Marabou · 120 s limit").
+
+## 3. Specification view
+
+Artboards: *Spec*, *SpecErrors*, *Settings*.
+
+**Editor** (left): syntax-highlighted source. The gutter shows each property's last result (a dot by its declaration) and type errors.
+
+**Right panel, when the spec type-checks**, in this order:
+1. **Ready to verify** checklist: Saved; Type-checks; Networks loaded (e.g. "1 of 1 loaded"); Datasets and Parameters (only if the spec has any); **Properties: which can be verified** (e.g. "All 10 can be verified", or "8 of 10 can be verified · 10 can be searched", expandable to show reasons).
+2. **Networks**: one card per network, with its type and chosen file.
+3. **Datasets**, **Parameters**: only shown if the spec declares any.
+4. **Renderers**, last: one row per type synonym (e.g. `UnnormalisedInputVector : Tensor Real [5]`) with a renderer dropdown. Changing a renderer only redraws results; no explanatory note is needed.
+
+**When the spec has type errors** (*SpecErrors*): the errors replace the whole right panel. Showing networks or renderers makes no sense then.
+- One card per error: kind, location as a link ("Line 136, column 52"), the message, and Expected/Actual types where present. Clicking jumps to the location.
+- The editor marks the error with a wavy red underline and a gutter marker.
+- The toolbar's Search and Verify are disabled with the sub-label "Fix errors first".
+- Example used (real): `Error at Line 136:52-56: 'True' does not have the expected type. Expected: Real, Actual: Bool`. `VehicleUserError.provenance` gives line/column ranges.
+
+**Settings panel** (*Settings*): opened from Verify ▾ or Search ▾; a popover with **Verify** and **Search** tabs, labelled "Saved with acasXu.vcl".
+- **Settings are saved per spec**, not globally.
+- Verify: Solver (dropdown; "Found on your PATH · Choose another…"), Time limit (seconds; "For each solver call. A property the solver can't finish in time is marked undecided."), Extra arguments (passed to the solver as written). Reset to defaults / Cancel / Save.
+- Search: its own settings and arguments, to be defined when Search exists.
+- Treat Marabou like any other solver: no deprecation warning in the UI.
+
+## 4. Verify view
+
+### 4.1 Property list (left, 264px)
+
+- **Summary** at the top: "3 hold · 5 fail · 2 other" and a thin stacked bar (holds / fails / undecided / running).
+- **Filter**: All · Fails *n* · Holds *n* · Other.
+- **Rows**: status icon, name (monospace), time. No per-row Verify/Search buttons; actions live on the property screen and toolbar.
+- **Capability tag**: properties that can only be searched carry a "Search only" tag.
+- **Sub-properties** (properties declared over tensors, e.g. `robust : Vector Bool n` with `foreach`): an expandable **group row** (chevron, overall status, "37 of 500 fail"), with sub-properties (`robust[0]`, `robust[1]`, …) indented beneath. Counts in the summary and filters count sub-properties, not groups.
+- **No Overview screen.** Its useful parts moved: counts to the list summary; the out-of-date banner above the open property; Export report to a menu item. The Verify view opens on the first failing property, or the first property if none fail.
+
+### 4.2 Property header
+
+- Name, status pill (Holds / Fails / Undecided / Not proved / Verifying / Searching / Not checked), one-line subtitle (e.g. "Marabou found a counter-example in 0.5 s").
+- **Actions top right** as bordered buttons: Search, Verify / Re-verify, Stop (while running). A disabled Verify for a search-only property.
+- Source line: the property's text in monospace and a "Line 172 ↗" link to the editor.
+- **Result | Details tabs**, left-aligned along the bottom edge of the header. Tabs (navigation) are deliberately different in style and position from the action buttons. Details is disabled before a property has a query tree, and absent for a group.
+
+### 4.3 Result tab
+
+Never mentions queries. The card fills the area under the header.
+
+| State | Artboard | Content |
+|---|---|---|
+| Fails (has counter-examples) | *Property* | Left column: counter-example list (#1 · From Verify · Marabou; #n · From Search), then a dashed "Search for more" card. Right: the selected counter-example, one card per quantified variable (`x : UnnormalisedInputVector`, with the renderer named and a link to change it), drawn with the renderer chosen on the Specification view; Copy values / Save as…. |
+| Verifying | *Running* | Title, elapsed time, a progress bar (fraction of queries done, but not described as such), "If Marabou finds a counter-example it appears here straight away, and verification stops." Stop in the header. |
+| Holds | *Holds* | ✓ card: "Marabou proved that no counter-example exists for this network." For an `exists` property the witness is shown in the same layout as a counter-example. |
+| Undecided | *Undecided* | "Marabou didn't finish within the 120 s time limit…"; actions: Re-verify with a longer limit… (opens settings), Search. |
+| Not checked yet | *NotRun* | Explains Verify (proves or disproves) vs Search (can show it fails, not that it holds); Verify (primary) and Search. |
+| Not proved (search only) | *SearchOnly* | "Search didn't find a counter-example. That makes one less likely, but doesn't prove that it holds." plus a "This property can't be verified" box with the reason and "Show in editor ↗". |
+| Group of sub-properties | *GroupView* | One square per sub-property in index order, coloured by status, clickable; legend with counts; failing sub-properties as links ("and 25 more"); undecided count with a shortcut to re-verify them with a longer limit. Header actions apply to all ("Search all 500", "Re-verify all 500"). |
+
+An **out-of-date banner** appears above the header when the spec or a network changed since the results were produced ("acasXu.vcl has changed since these results. They may be out of date." · Re-verify all). `vehicle_lang` detects this (`AlteredResourcesError`, `ResourceIntegrityError`); surface it as the banner, not as an error dialog at the next run.
+
+**What Search can prove**, used for wording throughout:
+
+| | Search finds | Search alone can show |
+|---|---|---|
+| `forall` property | a counter-example | that it **fails**, never that it holds |
+| `exists` property | a witness | that it **holds**, never that it fails |
+
+A `forall` property where Search finds nothing is **Not proved**, never "Holds".
+
+### 4.4 Details tab
+
+Selecting Details **replaces** the result card (it doesn't squeeze it to the side). Layout: query tree on the left, a panel for the selected node on the right (~400px).
+
+- **Tree** (*PropertyDetails*, *RunningDetails*): property → NOT → OR → queries, following the plan (see 6.3). Leaves show query number, status (Unsatisfiable / Satisfiable / Solving / Queued / Timed out / Not run / Not needed) and time. Updates live during a run. "Holds only if every query is unsatisfiable" as the hint for negated plans. Zoom to fit button.
+- **Node panel tabs:**
+  - **Query**: the generated query file in monospace with line numbers; Copy; "Open in external editor". For Search leaves this tab is **Search** and shows the search file (one per leaf).
+  - **Solver answer**: the assignment for that query, keyed by the query's own variables, grouped into network inputs and network outputs, decimals with the exact fraction on hover, with a filter box (MNIST queries have 784 inputs). A link "Shown as counter-example #1 in your variables →" switches to the Result tab with that counter-example selected. Real example (property3): `x0 = -0.298553 … y4 = -0.017838`, in the network's normalised units, unlike the counter-example in the spec's variables.
+- Selecting a query that is still solving shows its text, with "Solving…" in place of the answer.
+- Naming: the Result tab says **Counter-example** (spec variables); Details says **Solver answer** (query variables). Never call both "counter-example".
+
+### 4.5 Hundreds of queries
+
+Artboard: *LargeTree* (illustrative: fails at query 187 of 312). Only the tree view; no list view for now.
+
+- AND/OR/NOT nodes are few and drawn in full; only leaves change.
+- The leaves under an OR/AND node become one **group block**: a summary line ("312 queries · 186 unsat · 1 sat · 125 not needed"), a **Pinned** row with the queries that matter (satisfiable, timed out, solving), and a **grid** with one small square per query coloured by status (Unsatisfiable, Satisfiable, Solving, Queued, Not needed), with a legend.
+- Above a threshold of siblings (tens), use the grid; below it, use the cards. Optionally switch by zoom level (`QStyleOptionGraphicsItem.levelOfDetailFromTransform`).
+- Show **Not needed**: a negated plan stops at the first satisfiable query (property5 failed on query 1 of 4), and a timeout ends the property as undecided (property6 timed out on query 1 of 8; queries 2–8 never ran).
+- Clicking a square selects that query in the node panel.
+
+### 4.6 Search (planned)
+
+Artboards: *SearchFound*, *SearchDetails*, *SearchOnly*. "Attack" is renamed **Search** everywhere, since for `exists` properties it finds a witness.
+
+- Some properties can be searched but not verified (e.g. non-linear constraints). Every verifiable property is searchable.
+- Result tab: same layout as Verify results; counter-examples from Search are listed with their source; images drawn by the Grayscale Image renderer, optionally next to the input from the dataset (e.g. `trainingImages ! 1`, label 2).
+- Details tab: a search tree with the same shape as the query tree, one search per leaf (MNIST: one per other class, "OR · 9 classes"). Each leaf shows its **live score as a plain number**: score scales differ between searches and their range and direction are unknown, so no bars or colour scales yet. The node panel shows the current score, the **Search** file and **Solver answer** (values in the same form as for queries).
+- During a search the header shows "Searching · 2 counter-examples so far" and Stop.
+
+## 5. Visual system
+
+| Token | Value |
+|---|---|
+| Window background | `#F5F6F8` |
+| Surface | `#FFFFFF`, border `#E2E5EA`, inner divider `#EEF0F3`, radius 10px (cards), 8px (controls) |
+| Text | `#15171C`; secondary `#5A6170`; tertiary `#4B5262` |
+| Accent / primary button | `#2F6FEB` (text white); selected row `#EAF1FE` with border `#9DBBF7` |
+| Holds | text `#123F94` / `#1F5BD0`, background `#E7EEFC` |
+| Fails | text `#9A3C00` / `#B54708`, background `#FDEBDD`, accent `#E07B2E` |
+| Undecided / Not proved | text `#3A404C`, background `#EEF0F3`, accent `#8A919E` |
+| Errors | text `#A8231A`, background `#FEF3F2` / `#FEECEB`, marker `#D92D20` |
+| Warning banner | background `#FFF7EC`, border `#F3D3A8` |
+| Fonts | Inter (UI, 13px base), JetBrains Mono (code, names, values) |
+
+Holds and fails use blue and orange (not green and red), and they differ in lightness, so they stay distinguishable for colour-blind users.
+
+## 6. What the GUI needs from `vehicle_lang`
+
+### 6.1 Already available
+
+- `vehicle_lang.verify.verify_async`: async generator of `ProgressEvent`s (`VerificationStart/Finish`, `MultiPropertyStart/Finish`, `PropertyStart/Finish`, `QueryStart/Finish`, `QueryError`). Cancelling the task kills the solver.
+- `QueryFinish.assignment`: the solver answer, keyed by query variable names.
+- `QueryError.failure`: why a query wasn't decided (`SolverTimedOut`, `SolverFailed` with output and command, …); `errorMessage` for display.
+- `PropertyFinish.witness`: values of the quantified variables (`Dict[name, DenseTensor | RecordValue]`).
+- `PropertySummary.addresses()` / `dimensions`: sub-property addresses for groups.
+- `VehicleUserError.provenance`: source ranges for type errors and for non-linearity errors.
+
+### 6.2 Needed
+
+| Need | Why | Status |
+|---|---|---|
+| Witness variables carry their **type name** | To pick the renderer chosen for that type | Being added in `vehicle_lang` |
+| Witness values as numpy arrays | Renderers take `np.ndarray`; `DenseTensor` holds exact `Fraction`s | Convert in the GUI |
+| **Per-property verifiability** and reason | "Search only" tag, disabled Verify with reason, readiness line | Discovered at compile time; compile each property separately so one non-linear property doesn't fail the whole spec. Compilation is assumed quick. |
+| Plan structure for the tree | Query tree before and during a run | Read the proof cache (`*.vcl-plan`) with the new bindings |
+| Search API: events, per-leaf search file, solver answer, live **score** events | Search screens | Not yet designed |
+
+### 6.3 Plan structure
+
+Observed in the acasXu plans: `propertyPlan` → `NonTrivial` → `Query` with `negated` and `partitions.unDisjunctAll` (one query per partition). This gives the tree property → NOT (if negated) → OR → queries. property10 has 4 partitions; property8 has 16. Deeper AND/OR structure should render the same way.
+
+## 7. Implementation notes
+
+- **Per-spec cache and settings** (done). `SpecProject` (`vehicle_gui/project/`) owns one folder per spec, `~/.vehicle/GUI/specs/<name>-<hash of path>/`, holding `cache/` and `settings.json`. `SpecificationModel.get_project()` gives the current spec's project. Still to do: restore results from the cache when a spec is reopened; move the cache to the new path on "Save as…"; keep the chosen renderers in `settings.json`.
+- **Time limit** (done). `VerifySettings` (solver, time limit, extra arguments) is saved per spec and passed to `verify_async`. `VerifySettingsDialog` edits it before each run, standing in for the Settings popover.
+- **Large trees.** Each grid is a single painted `QGraphicsItem`, not hundreds of items or widgets. Batch progress events into about 10 redraws per second.
+- **Renderers** are presentation only: changing one redraws existing results with no re-verification.
+- **Cancelling during compilation** can't interrupt the compile step; Stop takes effect once compilation finishes, and the half-built `Verification` may not be cleaned up. Fixing it needs a change in `verify_async`.
+
+## 8. Current state of the code
+
+Committed on branch `update-vehicle`:
+
+- `VerificationModel` runs `verify_async` on its own asyncio loop in a `VerificationThread` (`QThread`); events reach the GUI thread through queued signals. `run_verification` returns immediately and refuses a second concurrent run; `stop_verification` cancels; `wait_for_stop` runs on application quit.
+- `QueryError` events are handled (`queryError` signal; property marked undecided).
+- `ActivePropertiesWidget`: Verify buttons disabled during a run; undecided properties show `?` with the error as tooltip; rows still running when a run ends become `?`.
+- `VerificationView`: Stop button wired; failures shown as dialogs.
+- Removed an import of `decode_progress_event`, which no longer exists in `vehicle_lang` and stopped the app starting.
+
+In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` restores the caller's `PYTHONPATH` before starting the solver. Without it, a solver written in Python (such as a pyenv-installed Marabou) loaded the GUI Python's standard library and crashed immediately, so every property showed `?`.
+
+## 9. Suggested order of work
+
+1. ~~Commit the threading work and the `vehicle2` worker fix.~~ Done.
+2. ~~Per-spec cache and settings; pass the time limit.~~ Done (see section 7 for what remains).
+3. Window shell: sidebar, toolbar with split buttons, file-name switcher, start screen; remove the menu bar and the tab-per-run behaviour.
+4. Specification view: readiness checklist, conditional sections, renderers last, errors replacing the panel.
+5. Verify view: property list with summary, filters and groups; property header with Result | Details tabs; Result states.
+6. Counter-examples in the Result tab via witness types and renderers.
+7. Details tab: tree from the plan, live updates, Query and Solver answer tabs; group blocks for many queries.
+8. Per-property verifiability ("Search only").
+9. Search, once its API exists.
+
+## 10. Open questions
+
+- Score semantics for Search (range, direction). Shown as plain numbers until known.
+- Search settings fields.
+- Sub-properties over more than one dimension (e.g. `robust[3,2]`): lay the group grid out in the tensor's shape?
+- Thousands of sub-properties: show only failing ones in the list until asked for the rest?

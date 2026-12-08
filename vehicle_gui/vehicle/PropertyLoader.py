@@ -1,6 +1,3 @@
-from vehicle_gui.settings import CACHE_DIR
-
-
 import json
 import os
 from pathlib import Path
@@ -19,6 +16,7 @@ class PropertyLoader:
         self.global_query_id = 0
         self.workflow_generator.clear_workflow()
         self.property_name = property_name
+        self.cache_dir = cache_location
         plan_path = cache_location / f"{property_name}.vcl-plan"
         if plan_path.exists():
             self._create_workflow_from_plan(str(plan_path), property_name)
@@ -43,7 +41,7 @@ class PropertyLoader:
                 negated = contents.get('negated', False)
                 for _ in queries:
                     self.global_query_id += 1
-                    query_path = os.path.join(CACHE_DIR, f"{self.property_name}-query{self.global_query_id}.txt")
+                    query_path = os.path.join(self.cache_dir, f"{self.property_name}-query{self.global_query_id}.txt")
                     self.workflow_generator.add_query(self.global_query_id, or_block, query_path, is_negated=negated)
 
             # Handle multi-level structure
@@ -79,5 +77,5 @@ class PropertyLoader:
 
             for _ in queries:
                 self.global_query_id += 1
-                query_path = os.path.join(CACHE_DIR, f"{self.property_name}-query{self.global_query_id}.txt")
+                query_path = os.path.join(self.cache_dir, f"{self.property_name}-query{self.global_query_id}.txt")
                 self.workflow_generator.add_query(self.global_query_id, parent_block, query_path, is_negated=negated)

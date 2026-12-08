@@ -1,0 +1,45 @@
+from pathlib import Path
+
+from vehicle_gui.project.SpecProject import SpecProject
+from vehicle_gui.project.VerifySettings import VerifySettings
+
+
+def test_specs_with_the_same_name_get_different_folders(tmp_path: Path) -> None:
+    first = SpecProject(tmp_path / "a" / "spec.vcl", root=tmp_path / "specs")
+    second = SpecProject(tmp_path / "b" / "spec.vcl", root=tmp_path / "specs")
+    assert first.directory != second.directory
+    assert first.cache_dir != second.cache_dir
+
+
+def test_the_same_spec_gets_the_same_folder(tmp_path: Path) -> None:
+    spec = tmp_path / "spec.vcl"
+    first = SpecProject(spec, root=tmp_path / "specs")
+    second = SpecProject(tmp_path / "." / "spec.vcl", root=tmp_path / "specs")
+    assert first.directory == second.directory
+
+
+def test_cache_dir_is_created(tmp_path: Path) -> None:
+    project = SpecProject(tmp_path / "spec.vcl", root=tmp_path / "specs")
+    assert project.cache_dir.is_dir()
+
+
+def test_default_settings_when_none_saved(tmp_path: Path) -> None:
+    project = SpecProject(tmp_path / "spec.vcl", root=tmp_path / "specs")
+    assert project.load_verify_settings() == VerifySettings()
+
+
+def test_settings_are_saved_per_spec(tmp_path: Path) -> None:
+    root = tmp_path / "specs"
+    settings = VerifySettings(
+        solver=Path("/usr/bin/Marabou"), timeout=120, solver_args=("--verbosity", "0")
+    )
+    SpecProject(tmp_path / "spec.vcl", root=root).save_verify_settings(settings)
+
+    assert SpecProject(tmp_path / "spec.vcl", root=root).load_verify_settings() == settings
+    assert SpecProject(tmp_path / "other.vcl", root=root).load_verify_settings() == VerifySettings()
+
+
+def test_no_time_limit_round_trips(tmp_path: Path) -> None:
+    project = SpecProject(tmp_path / "spec.vcl", root=tmp_path / "specs")
+    project.save_verify_settings(VerifySettings(solver=Path("/bin/solver"), timeout=None))
+    assert project.load_verify_settings().timeout is None

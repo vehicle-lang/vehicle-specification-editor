@@ -9,13 +9,13 @@ from pathlib import Path
 from typing import Any, List
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
-from vehicle_gui.settings import CACHE_DIR
 from vehicle_lang import VehicleInternalError
 from vehicle_lang.list import PropertySummary
 from vehicle_lang.verify import verify_async, PropertyAddress, ProgressEvent, VerificationStart, VerificationFinish, QueryStart, QueryFinish, QueryError, MultiPropertyStart, MultiPropertyFinish, PropertyStart, PropertyFinish
 
-from vehicle_gui.specification.ResourceInputsView import ResourceInputsModel
-from vehicle_gui.verification.VerificationOptionsDialog import VerificationOptions
+from vehicle_gui.specification.ResourceInputsModel import ResourceInputsModel
+from vehicle_gui.project.SpecProject import SpecProject
+from vehicle_gui.project.VerifySettings import VerifySettings
 
 class PropertyRunState(Enum):
     """State of an individual property's verification run."""
@@ -114,11 +114,11 @@ class VerificationModel:
     running: bool = False
 
     
-    def __init__(self, specification:Path, resources: ResourceInputsModel):
+    def __init__(self, project: SpecProject, resources: ResourceInputsModel):
         self.signals = VerificationModelSignals()
         self.property_run_state = {}
         self.running_query_ids = set()
-        self.specification = specification
+        self.project = project
         self.resources = resources
 
         self.current_property = None
@@ -131,7 +131,7 @@ class VerificationModel:
     def get_properties(self) -> List[PropertySummary]:
         return self.resources.properties
 
-    def run_verification(self, properties:List[str], options:VerificationOptions) -> bool:
+    def run_verification(self, properties: List[str], settings: VerifySettings) -> bool:
         """
         Start verifying a VCL specification in the background. Progress is
         reported through `self.signals`. Returns False if a run is already in
@@ -141,14 +141,15 @@ class VerificationModel:
             return False
 
         thread = VerificationThread(
-            specification=self.specification,
+            specification=self.project.specification,
             properties=properties,
-            solver=options.verifier_path,
-            solver_args=[],
+            solver=settings.solver,
+            solver_args=settings.solver_args,
+            timeout=settings.timeout,
             networks=self.resources.networks,
             datasets=self.resources.datasets,
             parameters=self.resources.parameters,
-            cache=CACHE_DIR,
+            cache=self.project.cache_dir,
         )
         thread.progress.connect(self.signals._event_received)
         thread.failed.connect(self.signals.verification_failed)

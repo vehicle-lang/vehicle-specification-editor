@@ -5,18 +5,11 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget, QScrollArea
 from vehicle_lang.list import PropertySummary, TypeSummary, DatasetSummary, NetworkSummary, ParameterSummary, SpecificationSummary
 
-from vehicle_gui.VariableRenders import VariableRenderer
 from vehicle_gui.components.HeaderLabel import HeaderLabel
 from vehicle_gui.error_handling import show_user_error
+from vehicle_gui.specification.ResourceInputsModel import ResourceInputsModel
 from vehicle_gui.specification.ResourceInputWidget import DatasetInputBox, NetworkInputBox, ParameterInputBox, ResourceInputWidget, ResourceSummary, TypeRendererWidget
 
-
-class ResourceInputsModel:
-    types: dict[str, type[VariableRenderer]] = {}
-    datasets: dict[str, Path] = {}
-    networks: dict[str, Path] = {}
-    parameters: dict[str, float | int | bool] = {}
-    properties: List[PropertySummary]
 
 class ResourceInputsView(QWidget):
     """Widget for managing input boxes (Networks, Datasets, Parameters)."""
@@ -122,18 +115,17 @@ class ResourceInputsView(QWidget):
         return None
     
     def get_resource_inputs(self) -> Optional[ResourceInputsModel]:
-        """Assign inputs from InputBox widgets to the VCLBindings object."""
-        inputs = ResourceInputsModel()
-        inputs.properties = self.properties
+        """The resources entered, or None after telling the user which are missing."""
+        inputs = ResourceInputsModel(properties=list(self.properties))
         missing_inputs = []
         for box in self.input_boxes:
-            if isinstance(box, TypeRendererWidget) and box.renderer:
+            if isinstance(box, TypeRendererWidget) and box.renderer is not None:
                 inputs.types[box.name] = box.renderer
-            elif isinstance(box, NetworkInputBox) and box.path:
+            elif isinstance(box, NetworkInputBox) and box.path is not None:
                 inputs.networks[box.name] = box.path
-            elif isinstance(box, DatasetInputBox) and box.path:
+            elif isinstance(box, DatasetInputBox) and box.path is not None:
                 inputs.datasets[box.name] = box.path
-            elif isinstance(box, ParameterInputBox) and box.value:
+            elif isinstance(box, ParameterInputBox) and box.value is not None:
                 inputs.parameters[box.name] = box.value
             else:
                 missing_inputs.append(box.name)

@@ -58,7 +58,7 @@ class NetworkInputBox(ResourceInputWidget):
         self.input_box = QLineEdit()
         self.input_box.setPlaceholderText("No Network loaded")
         self.input_box.setReadOnly(True)
-        self.path = None
+        self.path: Path | None = None
         input_layout.addWidget(self.input_box)
 
         self.load_btn = QPushButton()
@@ -97,6 +97,7 @@ class DatasetInputBox(ResourceInputWidget):
         self.input_box = QLineEdit()
         self.input_box.setPlaceholderText("No Dataset loaded")
         self.input_box.setReadOnly(True)
+        self.path: Path | None = None
         input_layout.addWidget(self.input_box)
 
         self.load_btn = QPushButton()

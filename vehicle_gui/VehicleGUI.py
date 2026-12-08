@@ -1,81 +1,29 @@
 import os
 from pathlib import Path
-import traceback 
-import asyncio
-from xml.parsers.expat import errors
+import traceback
 from PyQt6.QtWidgets import (QMainWindow, QVBoxLayout, QPushButton, QWidget,
                              QLabel, QFileDialog, QHBoxLayout, QStatusBar, QMessageBox,
                              QSizePolicy, QFrame, QSplitter,
-                             QTabWidget, QApplication,
-                             QStackedWidget,
-                             QDialog)
-from PyQt6.QtCore import Qt, QRunnable, pyqtSlot, QObject, pyqtSignal, QThreadPool
-from PyQt6.QtGui import QFontDatabase, QIcon, QKeySequence, QShortcut
-import functools
-from typing import Callable, List, Optional
+                             QTabWidget,
+                             QStackedWidget)
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QIcon, QKeySequence
+from typing import Optional
 
-from vehicle_lang.error import VehicleUserError
 from vehicle_lang.list import SpecificationSummary
 
 from vehicle_gui.components.HeaderLabel import HeaderLabel
 from vehicle_gui.specification.code_editor import CodeEditor
 from vehicle_gui.error_handling import show_user_error, show_unexpected_error
-from vehicle_gui.verification.VerificationOptionsDialog import VerificationOptionsDialog, VerificationOptions
 from vehicle_gui.specification.SpecificationModel import SpecificationModel, TypingResult
 from vehicle_gui.verification.VerificationView import VerificationTab
 from vehicle_gui.specification.ResourceInputsView import ResourceInputsView
 from vehicle_gui.specification.ErrorsWidget import ErrorsWidget
 
-from vehicle_lang import VERSION, ProgressEvent 
+from vehicle_lang import VERSION
 
 RELEASE_VERSION = "0.1.3"
 
-class OperationSignals(QObject):
-    """
-    Defines signals to communicate from worker thread to main GUI thread.
-    """
-    output_chunk = pyqtSignal(ProgressEvent)  # tag ('stdout'/'stderr'), chunk_text
-    finished = pyqtSignal(int)           # return_code (0=success, 1=error, -1=stopped)
-    error = pyqtSignal(str)              # For critical errors in worker setup itself
-
-
-class OperationWorker(QRunnable):
-    def __init__(
-        self, operation: Callable, 
-        vcl_bindings: SpecificationModel,
-        stop_event: asyncio.Event, 
-        signals: OperationSignals
-    ):
-        super().__init__()
-        self.operation = operation
-        self.vcl_bindings = vcl_bindings
-        self.stop_event = stop_event
-        self.signals = signals
-
-    def _callback_fn(self, tag: str, chunk: str):
-        self.signals.output_chunk.emit(tag, chunk)
-
-    def _finish_fn(self, return_code: int):
-        if self.stop_event.is_set():
-            self.signals.finished.emit(-1)  # -1 for user-stopped
-
-    @pyqtSlot()
-    def run(self):
-        try:
-            self.operation(
-                callback_fn=self._callback_fn,
-                finish_fn=self._finish_fn,
-                stop_event=self.stop_event
-            )
-        except Exception as e:
-            tb_str = traceback.format_exc()
-            self.signals.output_chunk.emit("stderr", f"Critical Worker Error: {e}\n{tb_str}")
-            if self.stop_event.is_set(): # If stop was also requested
-                self.signals.finished.emit(-1)
-            else:
-                self.signals.finished.emit(1)
-
-    
 class VehicleGUI(QMainWindow):
     """Vehicle GUI"""
     def __init__(self):
@@ -83,11 +31,7 @@ class VehicleGUI(QMainWindow):
         self.setWindowTitle("Vehicle GUI")
         self.setGeometry(100, 100, 1400, 800)
 
-        self.stop_event = asyncio.Event()
         self.input_model = SpecificationModel()
-        self.thread_pool = QThreadPool()
-
-        self.verifier_options_dialog = VerificationOptionsDialog(self)
 
         self.build_ui()
 
@@ -265,7 +209,8 @@ class VehicleGUI(QMainWindow):
             if not file_path:
                 return False
             self.input_model.set_specification_path(file_path)
-        
+            current_file_path = self.input_model.get_specification_path()
+
         try:
             with open(current_file_path, 'w', encoding='utf-8') as file:
                 file.write(self.editor.toPlainText())
@@ -278,7 +223,6 @@ class VehicleGUI(QMainWindow):
                 details=traceback.format_exc(),
                 parent=self,
             )
-            self.append_to_problems(f"Error saving file: {e}")
             return False
         
         self.input_model.type_check()
@@ -307,11 +251,10 @@ class VehicleGUI(QMainWindow):
         
     # --- Compilation and Verification ---
     def verify_spec(self):
-        specification = self.input_model.get_specification_path()
-        
         # Ensure the file is saved
-        if not specification or not self._ensure_saved_before_operation():
+        if not self._ensure_saved_before_operation():
             return
+        project = self.input_model.get_project()
         
         # Get the specification summary
         summary = self.input_model.get_specification_summary()
@@ -329,50 +272,10 @@ class VehicleGUI(QMainWindow):
             return
 
         # Build a new verification tab.
-        verification_tab = VerificationTab(specification, resource_inputs)
+        verification_tab = VerificationTab(project, resource_inputs)
         tab_index = self.main_tab.addTab(verification_tab, "Verification")
         self.main_tab.setCurrentIndex(tab_index)
 
-
-    def _start_vcl_operation(
-        self,
-        operation_signals: OperationSignals,
-        verification_options: VerificationOptions,
-        skip_save_check: bool = False
-    ):
-        """Common logic to start a VCL verify operation."""
-
-        if not skip_save_check and not self._ensure_saved_before_operation():
-            return
-
-        selected_properties = verification_options.selected_properties
-        if not selected_properties:
-            show_user_error(
-                "Please select at least one property to verify.",
-                title="No Properties Selected",
-                parent=self,
-            )
-            return
-
-        self.status_bar.showMessage(f"Performing verification... Please wait.", 0)
-
-        self.stop_event.clear()  # Clear any previous stop signal
-
-        # Set up the operation callback and reset progress for verify
-        operation = functools.partial(
-            self.vcl_bindings.verify,
-            verification_options=verification_options,
-            stop_event=self.stop_event,
-        )
-        
-        # Create and start worker
-        worker = OperationWorker(
-            operation=operation,
-            vcl_bindings=self.vcl_bindings,
-            stop_event=self.stop_event,
-            signals=operation_signals
-        )
-        self.thread_pool.start(worker)
 
     ####################
     ## Event Handlers ##
@@ -404,13 +307,3 @@ class VehicleGUI(QMainWindow):
         line = cursor.blockNumber() + 1
         col = cursor.positionInBlock() + 1
         self.position_label.setText(f"Ln {line}, Col {col}")
-
-    def _on_close_event(self, event):
-        if self.stop_event:
-            self.stop_event.set() # Signal stop
-        self.thread_pool.waitForDone(3000) # Wait up to 3 seconds
-        self.thread_pool.clear() # Clear the thread pool
-        event.accept()
-
-        if QApplication.instance():
-            QApplication.instance().quit()

@@ -10,8 +10,6 @@ from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QPen, QColor, QBrush
 from vehicle_lang import PropertyAddress, QueryAddress
 
-from vehicle_gui.settings import CACHE_DIR
-
 from .blocks import PropertyBlock, QueryBlock, Status, AndBlock, OrBlock, NotBlock
 from ..utils.graph.base_types import Scene, Socket
 
@@ -293,20 +291,6 @@ class VerificationWorkflow():
         block.inputs = [s for s in block.sockets if s.s_type == SocketType.INPUT]
         block.outputs = [s for s in block.sockets if s.s_type == SocketType.OUTPUT]
         return self.scene.add_block(block)
-
-    def _load_property(self, address: PropertyAddress):
-        """Load the selected property into the workflow and query viewer."""
-        if address:
-            self.graphics_view.setVisible(False)
-            self.graphics_view.setUpdatesEnabled(False)
-            try:
-                self.property_loader.load_property(address.propertyName, CACHE_DIR)
-                self._show_first_query()
-                self._fit_graph_view()
-            finally:
-                self.graphics_view.setUpdatesEnabled(True)
-                self.graphics_view.setVisible(True)
-                self.graphics_view.viewport().update()
 
     def _fit_graph_view(self):
         """Fit and center the workflow graph so all nodes are visible."""

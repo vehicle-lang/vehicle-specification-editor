@@ -4,15 +4,16 @@ from PyQt6.QtCore import QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter, QPen
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QStyle, QVBoxLayout, QWidget
 from vehicle_gui.verification.VerificationModel import VerificationModel
-from vehicle_gui.verification.VerificationOptionsDialog import VerificationOptionsDialog
+from vehicle_gui.verification.VerifySettingsDialog import VerifySettingsDialog
 from vehicle_lang.list import PropertySummary
 from vehicle_lang.verify import MultiPropertyFinish, MultiPropertyStart, PropertyAddress, PropertyFinish, PropertyStart, QueryError
 
 
 def _verify_properties(model: VerificationModel, parent: QWidget, properties: list[str]) -> None:
-    options = VerificationOptionsDialog(parent).get_verification_options()
-    if options:
-        model.run_verification(properties, options)
+    settings = VerifySettingsDialog(parent, model.project.load_verify_settings()).edit()
+    if settings is not None:
+        model.project.save_verify_settings(settings)
+        model.run_verification(properties, settings)
 
 
 def _address_key(property_address: PropertyAddress) -> tuple[str, tuple[int, ...]]:

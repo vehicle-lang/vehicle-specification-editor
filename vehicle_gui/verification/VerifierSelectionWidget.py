@@ -1,64 +1,57 @@
 import os
-from pathlib import Path
 import sys
-from typing import List, Tuple
-import os
 from pathlib import Path
-from typing import List
+from typing import List, Optional, Tuple
 
 from PyQt6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QHBoxLayout,
-    QLabel,
     QPushButton,
     QWidget,
 )
 
 
 class VerifierSelectionWidget(QWidget):
-    def __init__(self, parent):
+    """Chooses a solver: one found on the PATH, or one the user browses to."""
+
+    def __init__(self, parent: QWidget):
         super().__init__(parent)
 
-        self.verifier_dropdown = QComboBox(self)
-        for (name, paths) in KNOWN_VERIFIERS:
+        self._dropdown = QComboBox(self)
+        for name, paths in KNOWN_VERIFIERS:
             for path in paths:
-                self._add_verifier_entry(name, path)
+                self._add_entry(f"{name}: {path}", path)
 
-        find_verifier_button = QPushButton("Find Verifier", self)
-        find_verifier_button.clicked.connect(self._on_load_verifier_clicked)
+        browse_button = QPushButton("Choose…", self)
+        browse_button.clicked.connect(self._on_browse_clicked)
 
-        layout = QHBoxLayout()
-        layout.addWidget(QLabel("Verifier:"))
-        layout.addWidget(self.verifier_dropdown, 1)
-        layout.addWidget(find_verifier_button)
-        self.setLayout(layout)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._dropdown, 1)
+        layout.addWidget(browse_button)
 
-    def _on_load_verifier_clicked(self) -> None:
-        file_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Select Marabou Verifier",
-            "",
-            "Marabou Verifier (Marabou*);;All Files (*)",
-        )
-        if not file_path:
+    def selected_verifier(self) -> Optional[Path]:
+        return self._dropdown.currentData()
+
+    def set_selected_verifier(self, path: Optional[Path]) -> None:
+        """Selects the given solver, adding it to the list if it isn't there."""
+        if path is None:
             return
+        index = self._dropdown.findData(path)
+        if index < 0:
+            self._add_entry(str(path), path)
+            index = self._dropdown.count() - 1
+        self._dropdown.setCurrentIndex(index)
 
-        if file_path not in self.verifier_paths:
-            insert_index = max(self.verifier_dropdown.count() - 1, 0)
-            self.verifier_dropdown.insertItem(insert_index, file_path, user_data=file_path)
+    def _add_entry(self, label: str, path: Path) -> None:
+        self._dropdown.addItem(label, userData=path)
 
-        self.verifier_dropdown.setCurrentText(file_path)
+    def _on_browse_clicked(self) -> None:
+        file_path, _ = QFileDialog.getOpenFileName(self, "Choose a solver", "", "All Files (*)")
+        if file_path:
+            self.set_selected_verifier(Path(file_path))
 
-    def _add_verifier_entry(self, verifier_name: str, verifier_path:Path) -> None:
-        self.verifier_dropdown.addItem(f"{verifier_name}: {verifier_path}", userData=verifier_path)
-
-    def selected_verifier(self) -> Path:
-        selected_path = self.verifier_dropdown.currentData()
-        if isinstance(selected_path, str):
-            return selected_path
-        return self.verifier_dropdown.currentText()
-    
 
 def which_all(cmd, mode=os.F_OK | os.X_OK, path=None) -> List[Path]:
     """Return a list of full paths to all executables named `cmd` on PATH."""
@@ -69,7 +62,7 @@ def which_all(cmd, mode=os.F_OK | os.X_OK, path=None) -> List[Path]:
     # If cmd has a path separator, check it directly.
     if os.path.dirname(cmd):
         p = cmd
-        return [p] if os.path.isfile(p) and os.access(p, mode) else []
+        return [Path(p)] if os.path.isfile(p) and os.access(p, mode) else []
 
     # Windows: respect PATHEXT; POSIX: just the name.
     exts = []
@@ -94,7 +87,7 @@ def which_all(cmd, mode=os.F_OK | os.X_OK, path=None) -> List[Path]:
                 rp = os.path.realpath(full)
                 if rp not in seen:
                     seen.add(rp)
-                    found.append(full)
+                    found.append(Path(full))
     return found
 
 KNOWN_VERIFIERS: List[Tuple[str,List[Path]]] = [

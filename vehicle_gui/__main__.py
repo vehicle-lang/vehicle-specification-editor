@@ -2,10 +2,7 @@ import sys
 import os
 from PyQt6.QtCore import QTimer
 from vehicle_gui.VehicleGUI import VehicleGUI
-from vehicle_gui.settings import VEHICLE_DIR
 from vehicle_gui.error_handling import SafeApplication, install_exception_hooks, report_exception
-from vehicle_gui.settings import CACHE_DIR
-from vehicle_gui.settings import RENDERERS_DIR
 import signal
 
 signal.signal(signal.SIGINT, signal.SIG_DFL)

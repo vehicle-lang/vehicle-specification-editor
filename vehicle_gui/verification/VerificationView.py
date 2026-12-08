@@ -17,11 +17,11 @@ from vehicle_gui.error_handling import show_unexpected_error, show_user_error
 
 # from vehicle_gui.components.QuantifiedVariableDisplayWidget import QuantifiedVariableDisplayWidget
 from vehicle_gui.components.HeaderLabel import HeaderLabel
-from vehicle_gui.components.PropertyResultsWidget import PropertyResultsWidget, decode_counter_examples
-from vehicle_gui.specification.ResourceInputsView import ResourceInputsModel
+from vehicle_gui.components.PropertyResultsWidget import PropertyResultsWidget
+from vehicle_gui.project.SpecProject import SpecProject
+from vehicle_gui.specification.ResourceInputsModel import ResourceInputsModel
 from vehicle_gui.vehicle.PropertyLoader import PropertyLoader
 from vehicle_gui.verification.QueryDisplayWidget import QueryDisplayWidget
-from vehicle_gui.verification.VerificationOptionsDialog import VerificationOptions
 from vehicle_gui.verification.ActivePropertiesWidget import ActivePropertiesWidget
 from vehicle_gui.verification.blocks import QueryBlock, Status
 from vehicle_gui.utils.graph.block import BlockGraphics
@@ -29,7 +29,6 @@ from vehicle_gui.utils.graph.scene import GraphicsScene
 from vehicle_gui.utils.graph.view import GraphicsView
 from vehicle_gui.verification.VerificationModel import VerificationModel, PropertyRunState
 from vehicle_gui.verification.VerificationWorkflow import VerificationWorkflow
-from vehicle_gui.settings import CACHE_DIR
 
 
 def _address_key(property_address: PropertyAddress) -> tuple[str, tuple[int, ...]]:
@@ -40,12 +39,12 @@ def _address_key(property_address: PropertyAddress) -> tuple[str, tuple[int, ...
 
 class VerificationTab(QWidget):
     
-    def __init__(self, specification: Path, resources: ResourceInputsModel):
+    def __init__(self, project: SpecProject, resources: ResourceInputsModel):
         super().__init__()
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
         # Create the data model
-        self._model = VerificationModel(specification, resources)
+        self._model = VerificationModel(project, resources)
 
         self._build_main_layout()
         self._connect_initial_signals()
@@ -113,7 +112,7 @@ class VerificationTab(QWidget):
     def _build_right_panel(self):
         """Create workflow widget with split editor pane."""
         # Create "Results" tab.
-        self.property_results_panel = PropertyResultsWidget()
+        self.property_results_panel = PropertyResultsWidget(self._model.project.cache_dir)
 
         # Create "Details" tab.
         self.verification_graph = VerificationWorkflow()

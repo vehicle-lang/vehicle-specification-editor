@@ -1,13 +1,13 @@
 import idx2numpy
 import os
 import time
+from pathlib import Path
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QFileDialog, QHBoxLayout
 )
 from PyQt6.QtCore import Qt
 from typing import Dict
 
-from vehicle_gui.settings import CACHE_DIR
 from vehicle_gui.VariableRenders import *
 
 
@@ -35,7 +35,7 @@ def _wait_until_stable_size(path: str, checks: int = 3, interval: float = 0.05) 
         return False
 
 
-def decode_counter_examples(cache_dir: str = CACHE_DIR) -> dict:
+def decode_counter_examples(cache_dir: Path) -> dict:
     """Decode counterexamples from IDX files in assignment directories."""
     subdirs = [
         d for d in os.listdir(cache_dir)
@@ -188,8 +188,9 @@ class CounterExampleWidget(QWidget):
 
 class PropertyResultsWidget(QWidget):
     """Main tab widget for counterexample visualization."""
-    def __init__(self, parent=None):
+    def __init__(self, cache_dir: Path, parent=None):
         super().__init__(parent)
+        self._cache_dir = cache_dir
         self.layout = QVBoxLayout()
         self._all_counter_examples = {}
         self._active_property_name = None
@@ -217,11 +218,8 @@ class PropertyResultsWidget(QWidget):
 
     def refresh_from_cache(self):
         """Re-read counter examples from the cache directory."""
-        if os.path.exists(CACHE_DIR):
-            self._all_counter_examples = decode_counter_examples(CACHE_DIR)
-            self._refresh_visible_content()
-        else:
-            print(f"Cache directory {CACHE_DIR} does not exist")
+        self._all_counter_examples = decode_counter_examples(self._cache_dir)
+        self._refresh_visible_content()
 
     def show_message(self, message: str) -> None:
         """Show a status message instead of results."""
