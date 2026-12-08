@@ -26,7 +26,7 @@ from vehicle_gui.verification.VerificationView import VerificationTab
 from vehicle_gui.specification.ResourceInputsView import ResourceInputsView
 from vehicle_gui.specification.ErrorsWidget import ErrorsWidget
 
-from vehicle_lang import VERSION 
+from vehicle_lang import VERSION, ProgressEvent 
 
 RELEASE_VERSION = "0.1.3"
 
@@ -34,7 +34,7 @@ class OperationSignals(QObject):
     """
     Defines signals to communicate from worker thread to main GUI thread.
     """
-    output_chunk = pyqtSignal(str, str)  # tag ('stdout'/'stderr'), chunk_text
+    output_chunk = pyqtSignal(ProgressEvent)  # tag ('stdout'/'stderr'), chunk_text
     finished = pyqtSignal(int)           # return_code (0=success, 1=error, -1=stopped)
     error = pyqtSignal(str)              # For critical errors in worker setup itself
 
@@ -58,8 +58,6 @@ class OperationWorker(QRunnable):
     def _finish_fn(self, return_code: int):
         if self.stop_event.is_set():
             self.signals.finished.emit(-1)  # -1 for user-stopped
-        else:
-            self.signals.finished.emit(return_code)
 
     @pyqtSlot()
     def run(self):
@@ -309,8 +307,10 @@ class VehicleGUI(QMainWindow):
         
     # --- Compilation and Verification ---
     def verify_spec(self):
+        specification = self.input_model.get_specification_path()
+        
         # Ensure the file is saved
-        if not self._ensure_saved_before_operation():
+        if not specification or not self._ensure_saved_before_operation():
             return
         
         # Get the specification summary
@@ -328,32 +328,10 @@ class VehicleGUI(QMainWindow):
         if not resource_inputs:
             return
 
-        # Get the verifier options
-        verification_options = self.verifier_options_dialog.get_verification_options(summary)
-        if not verification_options:
-            return
-
         # Build a new verification tab.
-        verification_tab = VerificationTab(verification_options)
+        verification_tab = VerificationTab(specification, resource_inputs)
         tab_index = self.main_tab.addTab(verification_tab, "Verification")
         self.main_tab.setCurrentIndex(tab_index)
-
-        operation_signals = OperationSignals()
-        operation_signals.output_chunk.connect(verification_tab._gui_process_output_chunk)
-        operation_signals.finished.connect(verification_tab._gui_operation_finished)
-
-        verification_tab.status_message.connect(self.status_bar.showMessage)
-        verification_tab.stop_requested.connect(
-            lambda: (self.status_bar.showMessage("Attempting to stop verify...", 0), self.stop_event.set())
-        )
-        verification_tab.begin_verification_run()
-
-        # Start the actual verification
-        self._start_vcl_operation(
-            verification_options=verification_options,
-            skip_save_check=True,
-            operation_signals=operation_signals
-        )
 
 
     def _start_vcl_operation(
@@ -413,8 +391,7 @@ class VehicleGUI(QMainWindow):
             case None:
                 self.right_panel_stack.setCurrentWidget(self.resources_panel)
             case SpecificationSummary():
-                summary = typing_result
-                self.resources_panel.load_specification_summary(summary)
+                self.resources_panel.load_specification_summary(typing_result)
                 self.right_panel_stack.setCurrentWidget(self.resources_panel)
             case _:
                 errors = typing_result

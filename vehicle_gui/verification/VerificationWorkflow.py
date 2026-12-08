@@ -8,9 +8,7 @@ that creates verification graphs from data.
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QPen, QColor, QBrush
-from PyQt6.QtWidgets import QWidget
 from vehicle_lang import PropertyAddress, QueryAddress
-from vehicle_lang import QueryAddress
 
 from vehicle_gui.settings import CACHE_DIR
 
@@ -296,14 +294,13 @@ class VerificationWorkflow():
         block.outputs = [s for s in block.sockets if s.s_type == SocketType.OUTPUT]
         return self.scene.add_block(block)
 
-    def _load_property(self, property_address: PropertyAddress):
+    def _load_property(self, address: PropertyAddress):
         """Load the selected property into the workflow and query viewer."""
-        if property_address:
-            property_name = self._property_plan_stem(property_address)
+        if address:
             self.graphics_view.setVisible(False)
             self.graphics_view.setUpdatesEnabled(False)
             try:
-                self.property_loader.load_property(property_name, CACHE_DIR)
+                self.property_loader.load_property(address.propertyName, CACHE_DIR)
                 self._show_first_query()
                 self._fit_graph_view()
             finally:

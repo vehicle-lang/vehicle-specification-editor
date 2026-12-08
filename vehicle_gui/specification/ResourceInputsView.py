@@ -1,21 +1,22 @@
-from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QLabel, QSizePolicy, QVBoxLayout, QWidget, QScrollArea
-from vehicle_lang.list import DatasetSummary, NetworkSummary, ParameterSummary, SpecificationSummary
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget, QScrollArea
+from vehicle_lang.list import PropertySummary, TypeSummary, DatasetSummary, NetworkSummary, ParameterSummary, SpecificationSummary
 
+from vehicle_gui.VariableRenders import VariableRenderer
 from vehicle_gui.components.HeaderLabel import HeaderLabel
 from vehicle_gui.error_handling import show_user_error
-from vehicle_gui.specification.ResourceInputWidget import DatasetInputBox, NetworkInputBox, ParameterInputBox, ResourceInputWidget, ResourceSummary
-from vehicle_gui.specification.SpecificationModel import SpecificationModel
+from vehicle_gui.specification.ResourceInputWidget import DatasetInputBox, NetworkInputBox, ParameterInputBox, ResourceInputWidget, ResourceSummary, TypeRendererWidget
 
 
 class ResourceInputsModel:
-	datasets: dict[str, Path] = {}
-	networks: dict[str, Path] = {}
-	parameters: dict[str, str] = {}
+    types: dict[str, type[VariableRenderer]] = {}
+    datasets: dict[str, Path] = {}
+    networks: dict[str, Path] = {}
+    parameters: dict[str, float | int | bool] = {}
+    properties: List[PropertySummary]
 
 class ResourceInputsView(QWidget):
     """Widget for managing input boxes (Networks, Datasets, Parameters)."""
@@ -23,6 +24,7 @@ class ResourceInputsView(QWidget):
     def __init__(self, parent):
         super().__init__(parent)
         self.input_boxes: List[ResourceInputWidget] = []
+        self.properties: List[PropertySummary] = []
 
         # Title
         title = HeaderLabel("Resources")
@@ -52,15 +54,6 @@ class ResourceInputsView(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumWidth(200)
 
-    def _summary_inputs(self, summary: SpecificationSummary) -> List[ResourceSummary]:
-        """
-        Extract resource summaries from a specification summary object sorted by the
-        order in which they appear in the specification.
-        """
-        entries: List[ResourceSummary] = summary.networks + summary.datasets + summary.parameters
-        entries.sort(key=lambda summary: summary.provenance.lineno)
-        return entries
-
 
     def clear_input_boxes(self):
         """Remove input boxes but does not delete them."""
@@ -69,12 +62,20 @@ class ResourceInputsView(QWidget):
         
     def load_specification_summary(self, summary:Optional[SpecificationSummary]):
         self.clear_input_boxes()
-
         if not summary:
             return
         
-        """Load inputs from VCL bindings and create input boxes."""
-        resources = self._summary_inputs(summary)
+        # Create input boxes.
+        resources: List[ResourceSummary] = []
+        resources.extend(summary.types)
+        resources.extend(summary.networks)
+        resources.extend(summary.datasets)
+        resources.extend(summary.parameters)
+        resources.sort(key=lambda summary: summary.provenance.lineno)
+        
+        self.properties = summary.properties
+        self.properties.sort(key=lambda summary: summary.provenance.lineno)
+
         old_input_boxes = self.input_boxes
 
         # Update input state with new definitions, preserving loaded state where possible
@@ -95,6 +96,8 @@ class ResourceInputsView(QWidget):
 
     def _create_input_box(self, definition: ResourceSummary) -> ResourceInputWidget:
         """Create a concrete input widget from a summary definition."""
+        if isinstance(definition, TypeSummary):
+            return TypeRendererWidget(definition)
         if isinstance(definition, NetworkSummary):
             return NetworkInputBox(definition)
         if isinstance(definition, DatasetSummary):
@@ -121,13 +124,16 @@ class ResourceInputsView(QWidget):
     def get_resource_inputs(self) -> Optional[ResourceInputsModel]:
         """Assign inputs from InputBox widgets to the VCLBindings object."""
         inputs = ResourceInputsModel()
+        inputs.properties = self.properties
         missing_inputs = []
         for box in self.input_boxes:
-            if isinstance(box, NetworkInputBox):
+            if isinstance(box, TypeRendererWidget) and box.renderer:
+                inputs.types[box.name] = box.renderer
+            elif isinstance(box, NetworkInputBox) and box.path:
                 inputs.networks[box.name] = box.path
-            elif isinstance(box, DatasetInputBox):
+            elif isinstance(box, DatasetInputBox) and box.path:
                 inputs.datasets[box.name] = box.path
-            elif isinstance(box, ParameterInputBox):
+            elif isinstance(box, ParameterInputBox) and box.value:
                 inputs.parameters[box.name] = box.value
             else:
                 missing_inputs.append(box.name)

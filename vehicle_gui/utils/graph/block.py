@@ -42,11 +42,11 @@ class Block(ABC):
         self.y = 0
 
     @abstractmethod
-    def get_color_scheme(self):
+    def get_color_scheme(self) -> list[str]:
         ...
 
     @abstractmethod
-    def get_socket_colors(self):
+    def get_socket_colors(self) -> dict[str, str]:
         ...
 
     @abstractmethod

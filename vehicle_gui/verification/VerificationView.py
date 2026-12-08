@@ -2,7 +2,7 @@ import os
 import json
 from typing import List
 
-from vehicle_lang import MultiPropertyFinish, MultiPropertyStart, PropertyAddress, PropertyFinish, PropertyStart, QueryAddress, QueryFinish, QueryFinish, QueryStart, VerificationFinish, VerificationStart, decode_progress_event
+from vehicle_lang import MultiPropertyFinish, MultiPropertyStart, ProgressEvent, PropertyAddress, PropertyFinish, PropertyStart, QueryAddress, QueryFinish, QueryFinish, QueryStart, VerificationFinish, VerificationStart, decode_progress_event
 from PyQt6.QtWidgets import QTabWidget, QTextEdit, QSizePolicy, QWidget, QVBoxLayout, QLabel, QHBoxLayout, QSplitter, QStackedWidget, QPushButton
 from PyQt6.QtCore import pyqtSignal, Qt, QTimer, pyqtSlot
 from PyQt6.QtGui import QIcon
@@ -10,8 +10,10 @@ from pathlib import Path
 
 from vehicle_lang.list import PropertySummary
 
-from vehicle_gui.components.QuantifiedVariableDisplayWidget import QuantifiedVariableDisplayWidget
+# from vehicle_gui.components.QuantifiedVariableDisplayWidget import QuantifiedVariableDisplayWidget
+from vehicle_gui.components.HeaderLabel import HeaderLabel
 from vehicle_gui.components.PropertyResultsWidget import PropertyResultsWidget, decode_counter_examples
+from vehicle_gui.specification.ResourceInputsView import ResourceInputsModel
 from vehicle_gui.vehicle.PropertyLoader import PropertyLoader
 from vehicle_gui.verification.QueryDisplayWidget import QueryDisplayWidget
 from vehicle_gui.verification.VerificationOptionsDialog import VerificationOptions
@@ -31,21 +33,14 @@ def _address_key(property_address: PropertyAddress) -> tuple[str, tuple[int, ...
         tuple(property_address.propertyIndices),
     )
 
-def _property_address_from_name(property_name: str) -> PropertyAddress:
-    return PropertyAddress(propertyName=property_name, propertyIndices=[])
-
-def _property_plan_stem(property_address: PropertyAddress) -> str:
-    return property_address.propertyName
-
 class VerificationTab(QWidget):
-    renderer_panel : QuantifiedVariableDisplayWidget
     
-    def __init__(self, verification_options: VerificationOptions):
+    def __init__(self, specification: Path, resources: ResourceInputsModel):
         super().__init__()
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
         # Create the data model
-        self._model = VerificationModel(verification_options.selected_properties)
+        self._model = VerificationModel(specification, resources)
 
         self._build_main_layout()
         self._connect_initial_signals()
@@ -83,7 +78,7 @@ class VerificationTab(QWidget):
         self.stop_button.setToolTip("Stop the current verification run")
         self.stop_button.setVisible(False)
         self.stop_button.setEnabled(False)
-        self.stop_button.clicked.connect(self._on_verification_stop_requested)
+        #self.stop_button.clicked.connect(self._on_verification_stop_requested)
         header.addWidget(self.stop_button)
         return header
 
@@ -91,20 +86,16 @@ class VerificationTab(QWidget):
         """Create the left property/variables panel and add it to the content row."""
 
         # Create the list of properties being verified
-        self.property_list_view = ActivePropertiesWidget(self)
-        self.property_list_view.property_activated.connect(self._on_property_activated)
-        
-        # Create the variable renderers panel, which will show variables for the selected property and allow renderer selection
-        self.renderer_panel = QuantifiedVariableDisplayWidget(parent=self, properties=[])
-        self.renderer_panel.renderers_changed.connect(self._on_renderer_panel_changed)
+        properties_header = HeaderLabel("Properties")
+        #self.property_list_view.property_activated.connect(self._on_property_activated)
+        self.property_list_view = ActivePropertiesWidget(self._model, self)
 
         # Lay them out verifically
         property_panel_layout = QVBoxLayout()
         property_panel_layout.setContentsMargins(0, 0, 0, 0)
-        property_panel_layout.addWidget(QLabel("Properties"))
+        property_panel_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        property_panel_layout.addWidget(properties_header)
         property_panel_layout.addWidget(self.property_list_view)
-        property_panel_layout.addWidget(QLabel("Variables"))
-        property_panel_layout.addWidget(self.renderer_panel)
 
         # Create the surrounding panel
         property_panel = QWidget()
@@ -136,567 +127,426 @@ class VerificationTab(QWidget):
         
     def _connect_initial_signals(self) -> None:
         """Connect high-level scene signals required on startup."""
-        self.graphics_scene.selectionChanged.connect(self._on_selection_changed)
-        self.verification_graph.signals.query_selected.connect(self._on_query_selected)
-        self.verification_graph.signals.query_deselected.connect(self._on_query_deselected)
-
+        #self.verification_graph.signals.query_selected.connect(self._on_query_selected)
+        pass
+    
     def _initialize_properties(self) -> None:
         """Populate the property list and load the initial property state."""
-        properties = self._populate_property_list()
-        if properties:
-            self._set_active_property(properties[0])
-            self._load_property(properties[0])
-            self._update_results_tab_state(properties[0])
-        else:
-            self.property_results_panel.show_property(None)
+        pass
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._update_left_panel_heights()
+    # def resizeEvent(self, event):
+    #     super().resizeEvent(event)
+    #     self._update_left_panel_heights()
 
-        
-    @pyqtSlot(str, str)
-    def _gui_process_output_chunk(self, tag: str, chunk: str):
-        """Process streamed verification output from the worker thread."""
-        if tag == "stderr":
-            text = chunk.strip()
-            if text.lower().startswith("warning") or "warning" in text.lower():
-                self.log_message.emit(chunk, "yellow")
-            else:
-                self._error_seen = True
-                self.error_message.emit(chunk)
-            return
+    # @pyqtSlot(int)
+    # def _gui_operation_finished(self, return_code: int):
+    #     """Finalize the verification run after the worker exits."""
+    #     if self._error_seen:
+    #         self._finish_run_state()
+    #         return
 
-        if tag == "stdout":
-            self._process_json_chunk(chunk)
-            return
+    #     if return_code == 0:
+    #         self.status_message.emit("Verify completed successfully.", 5000)
+    #         self.log_message.emit("\n--- Verify finished successfully. ---", "")
+    #         try:
+    #             failures = decode_counter_examples()
+    #             if failures:
+    #                 groups: dict[str, list[tuple[str, object]]] = {}
+    #                 for key, tensor in failures.items():
+    #                     prop = key.split("-assignments-")[0]
+    #                     groups.setdefault(prop, []).append((key, tensor))
+    #                 for prop, items in groups.items():
+    #                     self.log_message.emit(f"  {prop}", "red")
+    #                     self.log_message.emit("    Verifier found a counterexample", "red")
+    #                     for _, tensor in items:
+    #                         try:
+    #                             flat = tensor.flatten()
+    #                             sample = flat[:5].tolist()
+    #                             self.log_message.emit(f"      x: {sample}", "red")
+    #                         except Exception:
+    #                             self.log_message.emit(f"      x: {tensor}", "red")
+    #             else:
+    #                 self.log_message.emit("All properties hold - Verifier found no counterexamples", "green")
+    #         except Exception:
+    #             pass
+    #     elif return_code == -1:
+    #         self.status_message.emit("Verify stopped by user.", 5000)
+    #         self.log_message.emit("\n--- Verify stopped by user. ---", "")
+    #     else:
+    #         self.error_message.emit("\n--- Verify failed. ---")
 
-        self.log_message.emit(chunk, "")
+    #     if self.current_property_address is not None:
+    #         self._update_results_tab_state(self.current_property_address)
+    #     self._finish_run_state()
 
-    @pyqtSlot(int)
-    def _gui_operation_finished(self, return_code: int):
-        """Finalize the verification run after the worker exits."""
-        if self._error_seen:
-            self._finish_run_state()
-            return
+    # def _populate_property_list(self) -> list[PropertyAddress]:
+    #     """Populate the verification property list with available property names."""
+    #     properties = []
 
-        if return_code == 0:
-            self.status_message.emit("Verify completed successfully.", 5000)
-            self.log_message.emit("\n--- Verify finished successfully. ---", "")
-            try:
-                failures = decode_counter_examples()
-                if failures:
-                    groups: dict[str, list[tuple[str, object]]] = {}
-                    for key, tensor in failures.items():
-                        prop = key.split("-assignments-")[0]
-                        groups.setdefault(prop, []).append((key, tensor))
-                    for prop, items in groups.items():
-                        self.log_message.emit(f"  {prop}", "red")
-                        self.log_message.emit("    Verifier found a counterexample", "red")
-                        for _, tensor in items:
-                            try:
-                                flat = tensor.flatten()
-                                sample = flat[:5].tolist()
-                                self.log_message.emit(f"      x: {sample}", "red")
-                            except Exception:
-                                self.log_message.emit(f"      x: {tensor}", "red")
-                else:
-                    self.log_message.emit("All properties hold - Verifier found no counterexamples", "green")
-            except Exception:
-                pass
-        elif return_code == -1:
-            self.status_message.emit("Verify stopped by user.", 5000)
-            self.log_message.emit("\n--- Verify stopped by user. ---", "")
-        else:
-            self.error_message.emit("\n--- Verify failed. ---")
+    #     if CACHE_DIR.exists():
+    #         pattern = "*.vcl-plan"
+    #         plan_files = list(CACHE_DIR.glob(pattern))
+    #         properties.extend([f.stem for f in plan_files])
 
-        if self.current_property_address is not None:
-            self._update_results_tab_state(self.current_property_address)
-        self._finish_run_state()
+    #     properties.sort()
+    #     if self._allowed_properties is not None:
+    #         properties = [name for name in properties if name in self._allowed_properties]
 
-    def _populate_property_list(self) -> list[PropertyAddress]:
-        """Populate the verification property list with available property names."""
-        properties = []
+    #     property_addresses = [self._property_address_from_name(name) for name in properties]
+    #     self.property_list_view.load_properties(property_addresses, selected=self.current_property_address)
+    #     for key, state in self._property_run_state.items():
+    #         property_address = PropertyAddress(
+    #             propertyName=key[0],
+    #             propertyIndices=list(key[1]),
+    #         )
+    #         if state == PropertyRunState.RUNNING:
+    #             self.property_list_view.set_property_running(property_address)
+    #         elif state == PropertyRunState.VERIFIED:
+    #             self.property_list_view.set_property_result(property_address, True)
+    #         elif state == PropertyRunState.DISPROVEN:
+    #             self.property_list_view.set_property_result(property_address, False)
+    #     return property_addresses
 
-        if CACHE_DIR.exists():
-            pattern = "*.vcl-plan"
-            plan_files = list(CACHE_DIR.glob(pattern))
-            properties.extend([f.stem for f in plan_files])
+    # def begin_verification_run(self) -> None:
+    #     """Reset verification-run state before a new verification starts."""
+    #     self._model.begin_run()
+    #     self._query_spinner_timer.stop()
+    #     self._reset_query_block_displays()
+    #     self.property_list_view.reset_statuses()
+    #     self._on_verification_run_state_changed(True)
 
-        properties.sort()
-        if self._allowed_properties is not None:
-            properties = [name for name in properties if name in self._allowed_properties]
+    # def _finish_run_state(self) -> None:
+    #     self._on_verification_run_state_changed(False)
 
-        property_addresses = [self._property_address_from_name(name) for name in properties]
-        self.property_list_view.load_properties(property_addresses, selected=self.current_property_address)
-        self._update_left_panel_heights()
-        for key, state in self._property_run_state.items():
-            property_address = PropertyAddress(
-                propertyName=key[0],
-                propertyIndices=list(key[1]),
-            )
-            if state == PropertyRunState.RUNNING:
-                self.property_list_view.set_property_running(property_address)
-            elif state == PropertyRunState.VERIFIED:
-                self.property_list_view.set_property_result(property_address, True)
-            elif state == PropertyRunState.DISPROVEN:
-                self.property_list_view.set_property_result(property_address, False)
-        return property_addresses
+    # def _on_verification_run_state_changed(self, running: bool) -> None:
+    #     """Keep local run state and stop control in sync."""
+    #     self._model.running = running
+    #     self._set_stop_button_state(running)
+    #     self.run_state_changed.emit(running)
 
-    def set_allowed_properties(self, property_names: list[str] | None) -> None:
-        """Restrict displayed properties to those chosen in Verification Options."""
-        self._model.set_allowed_properties(property_names)
-        self.refresh_properties()
+    # def _set_stop_button_state(self, running: bool) -> None:
+    #     """Show/enable Stop button only while verification is running."""
+    #     self.stop_button.setVisible(running)
+    #     self.stop_button.setEnabled(running)
 
-    def begin_verification_run(self) -> None:
-        """Reset verification-run state before a new verification starts."""
-        self._model.begin_run()
-        self._query_spinner_timer.stop()
-        self._reset_query_block_displays()
-        self.property_list_view.reset_statuses()
-        self._on_verification_run_state_changed(True)
-
-    def _finish_run_state(self) -> None:
-        self._on_verification_run_state_changed(False)
-
-    def _on_verification_run_state_changed(self, running: bool) -> None:
-        """Keep local run state and stop control in sync."""
-        self._model.running = running
-        self._set_stop_button_state(running)
-        self.run_state_changed.emit(running)
-
-    def _set_stop_button_state(self, running: bool) -> None:
-        """Show/enable Stop button only while verification is running."""
-        self.stop_button.setVisible(running)
-        self.stop_button.setEnabled(running)
-
-    def _on_verification_stop_requested(self) -> None:
-        """Request verification stop from the owning window/controller."""
-        if not self._running:
-            return
-        self.stop_button.setEnabled(False)
-        self.status_message.emit("Attempting to stop verify...", 0)
-        self.stop_requested.emit()
+    # def _on_verification_stop_requested(self) -> None:
+    #     """Request verification stop from the owning window/controller."""
+    #     if not self._running:
+    #         return
+    #     self.stop_button.setEnabled(False)
+    #     self.status_message.emit("Attempting to stop verify...", 0)
+    #     self.stop_requested.emit()
     
-    def _set_active_property(self, property_address: PropertyAddress) -> None:
-        self.current_property_address = property_address
-        self.current_property_name = property_address.propertyName
-        self.property_list_view.set_selected_property(property_address)
+    # def _set_active_property(self, property_address: PropertyAddress) -> None:
+    #     self.current_property_address = property_address
+    #     self.current_property_name = property_address.propertyName
+    #     self.property_list_view.set_selected_property(property_address)
     
-    def _on_property_activated(self, property_address: PropertyAddress):
-        """Handle property row activation from the property view."""
-        if property_address:
-            self._set_active_property(property_address)
-            self._load_property(property_address)
-            self._update_results_tab_state(property_address)
-            self.property_changed.emit(property_address.propertyName)
+    # def _on_property_activated(self, property_address: PropertyAddress):
+    #     """Handle property row activation from the property view."""
+    #     if property_address:
+    #         self._set_active_property(property_address)
+    #         self._load_property(property_address)
+    #         self._update_results_tab_state(property_address)
+    #         self.property_changed.emit(property_address.propertyName)
 
-    def _on_query_selected(self, query_address: QueryAddress):
-        """Handle query double-click by showing the query text"""
-        query_contents, query_result = self.model.read_query_details(query_address)
-        self._show_query_details(selected_query.block_ref, tab_title)
-        self._show_query_from_file(file_path, tab_title)
-        self._show_query_panel()
+    # def _on_query_selected(self, query_address: QueryAddress):
+    #     """Handle query double-click by showing the query text"""
+    #     query_contents, query_result = self.model.read_query_details(query_address)
+    #     self._show_query_details(selected_query.block_ref, tab_title)
+    #     self._show_query_from_file(file_path, tab_title)
+    #     self._show_query_panel()
 
-    def _on_selection_changed(self):
-        """Show the selected query when a query block is single-clicked."""
-        selected_query = self._selected_query_block()
-        if selected_query:
-            tab_title = f"{selected_query.block_ref.title} - {selected_query.block_ref.path.split('/')[-1]}"
-            self._show_query_details(selected_query.block_ref, tab_title)
-        else:
-            self._set_query_text("Query", "")
-            self._set_witness_text("Witness", "")
+    # def _on_selection_changed(self):
+    #     """Show the selected query when a query block is single-clicked."""
+    #     selected_query = self._selected_query_block()
+    #     if selected_query:
+    #         tab_title = f"{selected_query.block_ref.title} - {selected_query.block_ref.path.split('/')[-1]}"
+    #         self._show_query_details(selected_query.block_ref, tab_title)
+    #     else:
+    #         self._set_query_text("Query", "")
+    #         self._set_witness_text("Witness", "")
 
-    def _selected_query_block(self):
-        """Return the selected query block, if any."""
-        for item in self.graphics_scene.selectedItems():
-            block = getattr(item, "block_ref", None)
-            if isinstance(block, QueryBlock):
-                return item
-        return None
+    # def _selected_query_block(self):
+    #     """Return the selected query block, if any."""
+    #     for item in self.graphics_scene.selectedItems():
+    #         block = getattr(item, "block_ref", None)
+    #         if isinstance(block, QueryBlock):
+    #             return item
+    #     return None
 
-    def _show_query_from_file(self, file_path: str, tab_title: str):
-        """Load query text from file into the persistent RHS editor."""
-        try:
-            with open(file_path, 'r', encoding='utf-8') as file:
-                content = file.read()
-            self.query_display_panel.show_query(tab_title, content)
-        except Exception as e:
-            error_content = f"Error reading query file: {file_path}\n\nError: {str(e)}"
-            self._set_query_text(f"Error - {tab_title}", error_content)
+    # def _show_query_from_file(self, file_path: str, tab_title: str):
+    #     """Load query text from file into the persistent RHS editor."""
+    #     try:
+    #         with open(file_path, 'r', encoding='utf-8') as file:
+    #             content = file.read()
+    #         self.query_display_panel.show_query(tab_title, content)
+    #     except Exception as e:
+    #         error_content = f"Error reading query file: {file_path}\n\nError: {str(e)}"
+    #         self._set_query_text(f"Error - {tab_title}", error_content)
 
-    def _show_first_query(self):
-        """Display the first query in the current workflow, if one exists."""
-        query_blocks = [block for block in self.workflow_generator.scene.blocks.values() if isinstance(block, QueryBlock)]
-        if not query_blocks:
-            self._set_query_text("Query", "No queries available")
-            self._set_witness_text("Witness", "")
-            return
+    # def _show_first_query(self):
+    #     """Display the first query in the current workflow, if one exists."""
+    #     query_blocks = [block for block in self.workflow_generator.scene.blocks.values() if isinstance(block, QueryBlock)]
+    #     if not query_blocks:
+    #         self._set_query_text("Query", "No queries available")
+    #         self._set_witness_text("Witness", "")
+    #         return
 
-        query_block = query_blocks[0]
-        tab_title = f"{query_block.title} - {query_block.path.split('/')[-1]}"
-        self._show_query_details(query_block, tab_title)
+    #     query_block = query_blocks[0]
+    #     tab_title = f"{query_block.title} - {query_block.path.split('/')[-1]}"
+    #     self._show_query_details(query_block, tab_title)
 
-    def _show_query_details(self, query_block: QueryBlock, tab_title: str) -> None:
-        """Show query text and witness panel content for a selected query."""
-        self._show_query_from_file(query_block.path, tab_title)
-        self._set_witness_text("Witness", self._witness_text_for_query(query_block))
-        self._show_query_panel()
+    # def _show_query_details(self, query_block: QueryBlock, tab_title: str) -> None:
+    #     """Show query text and witness panel content for a selected query."""
+    #     self._show_query_from_file(query_block.path, tab_title)
+    #     self._set_witness_text("Witness", self._witness_text_for_query(query_block))
+    #     self._show_query_panel()
 
-    def _show_query_panel(self) -> None:
-        """Display the query details panel on the RHS."""
-        self._right_content_stack.setCurrentWidget(self._query_details_panel)
+    # def _show_query_panel(self) -> None:
+    #     """Display the query details panel on the RHS."""
+    #     self._right_content_stack.setCurrentWidget(self._query_details_panel)
 
-    def _query_property_name(self, query_block: QueryBlock) -> str:
-        """Extract the property stem from a query file path."""
-        query_file = os.path.basename(query_block.path)
-        marker = "-query"
-        if marker in query_file:
-            return query_file.split(marker, 1)[0]
-        return self.current_property_name or ""
+    # def _query_property_name(self, query_block: QueryBlock) -> str:
+    #     """Extract the property stem from a query file path."""
+    #     query_file = os.path.basename(query_block.path)
+    #     marker = "-query"
+    #     if marker in query_file:
+    #         return query_file.split(marker, 1)[0]
+    #     return self.current_property_name or ""
 
-    def _query_is_solved(self, query_block: QueryBlock) -> bool:
-        """Return True when a query has reached a final SAT/UNSAT state."""
-        if query_block.id in self._running_query_ids:
-            return False
-        return query_block.verification_status in {Status.VERIFIED, Status.DISPROVEN}
+    # def _query_is_solved(self, query_block: QueryBlock) -> bool:
+    #     """Return True when a query has reached a final SAT/UNSAT state."""
+    #     if query_block.id in self._running_query_ids:
+    #         return False
+    #     return query_block.verification_status in {Status.VERIFIED, Status.DISPROVEN}
 
-    def _witness_text_for_query(self, query_block: QueryBlock) -> str:
-        """Build witness pane text for a query's current solver result."""
-        if not self._query_is_solved(query_block):
-            return "Not yet solved"
+    # def _witness_text_for_query(self, query_block: QueryBlock) -> str:
+    #     """Build witness pane text for a query's current solver result."""
+    #     if not self._query_is_solved(query_block):
+    #         return "Not yet solved"
 
-        # Query shown as "is UNSAT": DISPROVEN corresponds to UNSAT for the query.
-        if query_block.verification_status == Status.DISPROVEN:
-            return "Unsat"
+    #     # Query shown as "is UNSAT": DISPROVEN corresponds to UNSAT for the query.
+    #     if query_block.verification_status == Status.DISPROVEN:
+    #         return "Unsat"
 
-        property_name = self._query_property_name(query_block)
-        if not property_name:
-            return "Unsat"
+    #     property_name = self._query_property_name(query_block)
+    #     if not property_name:
+    #         return "Unsat"
 
-        prefix = f"{property_name}-assignments-"
-        try:
-            decoded = decode_counter_examples()
-        except Exception:
-            decoded = {}
+    #     prefix = f"{property_name}-assignments-"
+    #     try:
+    #         decoded = decode_counter_examples()
+    #     except Exception:
+    #         decoded = {}
 
-        matches = [(key, value) for key, value in decoded.items() if key.startswith(prefix)]
-        if not matches:
-            return "Unsat"
+    #     matches = [(key, value) for key, value in decoded.items() if key.startswith(prefix)]
+    #     if not matches:
+    #         return "Unsat"
 
-        lines: list[str] = []
-        for key, tensor in sorted(matches, key=lambda item: item[0]):
-            variable = key[len(prefix):]
-            try:
-                shape = getattr(tensor, "shape", None)
-                flat = tensor.flatten()
-                sample = flat[:10].tolist()
-                if shape is not None:
-                    lines.append(f"{variable} shape={tuple(shape)}")
-                else:
-                    lines.append(variable)
-                lines.append(f"sample={sample}")
-            except Exception:
-                lines.append(f"{variable} = {tensor}")
+    #     lines: list[str] = []
+    #     for key, tensor in sorted(matches, key=lambda item: item[0]):
+    #         variable = key[len(prefix):]
+    #         try:
+    #             shape = getattr(tensor, "shape", None)
+    #             flat = tensor.flatten()
+    #             sample = flat[:10].tolist()
+    #             if shape is not None:
+    #                 lines.append(f"{variable} shape={tuple(shape)}")
+    #             else:
+    #                 lines.append(variable)
+    #             lines.append(f"sample={sample}")
+    #         except Exception:
+    #             lines.append(f"{variable} = {tensor}")
 
-        return "\n\n".join(lines)
+    #     return "\n\n".join(lines)
 
-    def _set_query_text(self, title: str, text: str):
-        """Update the query title label and persistent text editor."""
-        self._query_editor.setPlainText(text)
-        self._query_title_label.setText(title)
+    # def _set_query_text(self, title: str, text: str):
+    #     """Update the query title label and persistent text editor."""
+    #     self._query_editor.setPlainText(text)
+    #     self._query_title_label.setText(title)
 
-    def _set_witness_text(self, title: str, text: str):
-        """Update the witness title label and persistent text editor."""
-        self._witness_editor.setPlainText(text)
-        self._witness_title_label.setText(title)
+    # def _set_witness_text(self, title: str, text: str):
+    #     """Update the witness title label and persistent text editor."""
+    #     self._witness_editor.setPlainText(text)
+    #     self._witness_title_label.setText(title)
     
-    def add_text_tab(self, title: str, text: str) -> int:
-        """Update the persistent text tab."""
-        self._set_query_text(title, text)
-        self._ensure_editor_visible()
-        return 0
+    # def add_text_tab(self, title: str, text: str) -> int:
+    #     """Update the persistent text tab."""
+    #     self._set_query_text(title, text)
+    #     self._ensure_editor_visible()
+    #     return 0
     
-    def clear(self):
-        """Clear workflow and text tabs"""
-        self.workflow_generator.clear_workflow()
-        self._clear_text_tabs()
-        self._model.clear_runtime_state()
-        self._query_spinner_timer.stop()
-        self._on_verification_run_state_changed(False)
+    # def clear(self):
+    #     """Clear workflow and text tabs"""
+    #     self.workflow_generator.clear_workflow()
+    #     self._clear_text_tabs()
+    #     self._model.clear_runtime_state()
+    #     self._query_spinner_timer.stop()
+    #     self._on_verification_run_state_changed(False)
 
-    def refresh_properties(self):
-        """Refresh available properties list"""
-        properties = self._populate_property_list()
-        if not properties:
-            self.current_property_name = None
-            self.current_property_address = None
-            self.workflow_generator.clear_workflow()
-            self._set_query_text("Query", "No properties available")
-            self.counter_example_tab.show_property(None)
-            return
+    # def _update_results_tab_state(self, property_address: PropertyAddress) -> None:
+    #     """Update results content for the selected property."""
+    #     key = _address_key(property_address)
+    #     state = self._property_run_state.get(key)
+    #     in_progress = state not in (PropertyRunState.VERIFIED, PropertyRunState.DISPROVEN)
+    #     self._sync_renderer_panel_for_property(property_address)
+    #     self.counter_example_tab.show_property(property_address.propertyName, in_progress=in_progress)
 
-        target = (
-            self.current_property_address
-            if self.current_property_address in properties
-            else properties[0]
-        )
-        self._set_active_property(target)
-        self._load_property(target)
-        self._update_results_tab_state(target)
+    # def _sync_renderer_panel_for_property(
+    #     self,
+    #     property_address: PropertyAddress,
+    # ) -> None:
+    #     """Load renderer controls for the selected property's available counterexamples."""
+    #     filtered_examples = self.counter_example_tab.get_property_counter_examples(property_address.propertyName)
+    #     self._renderer_panel.load_properties(filtered_examples)
+    #     self.counter_example_tab.set_modes(self._renderer_panel.get_variable_renderers())
 
-    def _update_results_tab_state(self, property_address: PropertyAddress) -> None:
-        """Update results content for the selected property."""
-        key = _address_key(property_address)
-        state = self._property_run_state.get(key)
-        in_progress = state not in (PropertyRunState.VERIFIED, PropertyRunState.DISPROVEN)
-        self._sync_renderer_panel_for_property(property_address)
-        self.counter_example_tab.show_property(property_address.propertyName, in_progress=in_progress)
+    # def _on_renderer_panel_changed(self) -> None:
+    #     """Apply the latest variable renderer choices to the results content."""
+    #     self.counter_example_tab.set_modes(self._renderer_panel.get_variable_renderers())
 
-    def _sync_renderer_panel_for_property(
-        self,
-        property_address: PropertyAddress,
-    ) -> None:
-        """Load renderer controls for the selected property's available counterexamples."""
-        filtered_examples = self.counter_example_tab.get_property_counter_examples(property_address.propertyName)
-        self._renderer_panel.load_properties(filtered_examples)
-        self.counter_example_tab.set_modes(self._renderer_panel.get_variable_renderers())
+    # def _property_has_assignments(self, property_address: PropertyAddress) -> bool:
+    #     """Return True when assignment artifacts exist for the given property."""
+    #     property_name = self._property_plan_stem(property_address)
+    #     assignments_dir = os.path.join(CACHE_DIR, f"{property_name}-assignments")
+    #     if not os.path.isdir(assignments_dir):
+    #         return False
 
-    def _on_renderer_panel_changed(self) -> None:
-        """Apply the latest variable renderer choices to the results content."""
-        self.counter_example_tab.set_modes(self._renderer_panel.get_variable_renderers())
+    #     for filename in os.listdir(assignments_dir):
+    #         full_path = os.path.join(assignments_dir, filename)
+    #         if os.path.isfile(full_path) and os.path.getsize(full_path) > 0:
+    #             return True
+    #     return False
 
-    def _property_has_assignments(self, property_address: PropertyAddress) -> bool:
-        """Return True when assignment artifacts exist for the given property."""
-        property_name = self._property_plan_stem(property_address)
-        assignments_dir = os.path.join(CACHE_DIR, f"{property_name}-assignments")
-        if not os.path.isdir(assignments_dir):
-            return False
+    # def _property_is_negated(self, property_address: PropertyAddress) -> bool:
+    #     """Return True when a property's plan marks query checks as negated."""
+    #     property_name = self._property_plan_stem(property_address)
+    #     plan_path = self.cache_location / f"{property_name}.vcl-plan"
+    #     if not plan_path.exists():
+    #         return False
 
-        for filename in os.listdir(assignments_dir):
-            full_path = os.path.join(assignments_dir, filename)
-            if os.path.isfile(full_path) and os.path.getsize(full_path) > 0:
-                return True
-        return False
+    #     try:
+    #         with open(plan_path, "r", encoding="utf-8") as plan_file:
+    #             plan_data = json.load(plan_file)
+    #     except Exception:
+    #         return False
 
-    def _property_is_negated(self, property_address: PropertyAddress) -> bool:
-        """Return True when a property's plan marks query checks as negated."""
-        property_name = self._property_plan_stem(property_address)
-        plan_path = self.cache_location / f"{property_name}.vcl-plan"
-        if not plan_path.exists():
-            return False
+    #     query_meta = plan_data.get("queryMetaData", {}).get("contents", {})
+    #     result = self._find_negated_flag(query_meta)
+    #     return bool(result)
 
-        try:
-            with open(plan_path, "r", encoding="utf-8") as plan_file:
-                plan_data = json.load(plan_file)
-        except Exception:
-            return False
-
-        query_meta = plan_data.get("queryMetaData", {}).get("contents", {})
-        result = self._find_negated_flag(query_meta)
-        return bool(result)
-
-    def _find_negated_flag(self, node) -> bool | None:
-        """Search a plan node recursively for a Query.negated flag."""
-        if isinstance(node, dict):
-            if node.get("tag") == "Query":
-                return bool(node.get("contents", {}).get("negated", False))
-            for value in node.values():
-                nested = self._find_negated_flag(value)
-                if nested is not None:
-                    return nested
-        elif isinstance(node, list):
-            for value in node:
-                nested = self._find_negated_flag(value)
-                if nested is not None:
-                    return nested
-        return None
+    # def _find_negated_flag(self, node) -> bool | None:
+    #     """Search a plan node recursively for a Query.negated flag."""
+    #     if isinstance(node, dict):
+    #         if node.get("tag") == "Query":
+    #             return bool(node.get("contents", {}).get("negated", False))
+    #         for value in node.values():
+    #             nested = self._find_negated_flag(value)
+    #             if nested is not None:
+    #                 return nested
+    #     elif isinstance(node, list):
+    #         for value in node:
+    #             nested = self._find_negated_flag(value)
+    #             if nested is not None:
+    #                 return nested
+    #     return None
     
-    def _clear_text_tabs(self):
-        """Reset the right-pane editor tab to an empty state."""
-        self._set_query_text("Query", "")
-        self._set_witness_text("Witness", "")
-        self._ensure_editor_visible()
+    # def _clear_text_tabs(self):
+    #     """Reset the right-pane editor tab to an empty state."""
+    #     self._set_query_text("Query", "")
+    #     self._set_witness_text("Witness", "")
+    #     self._ensure_editor_visible()
     
-    def _ensure_editor_visible(self):
-        """Show the right editor pane and give it space."""
-        self._splitter.setSizes([400, 400])
+    # def _ensure_editor_visible(self):
+    #     """Show the right editor pane and give it space."""
+    #     self._splitter.setSizes([400, 400])
 
-    def _process_json_chunk(self, chunk: str):
-        """Accumulate and parse complete JSON objects from chunked output."""
-        self._json_buffer += chunk
-        buf = self._json_buffer
-        pos = 0
-        length = len(buf)
-        start = buf.find("{", pos)
-        while start != -1 and pos < length:
-            brace_count = 0
-            end = start
-            for index in range(start, length):
-                if buf[index] == "{":
-                    brace_count += 1
-                elif buf[index] == "}":
-                    brace_count -= 1
-                if brace_count == 0:
-                    end = index
-                    candidate = buf[start:end + 1]
-                    try:
-                        obj = json.loads(candidate)
-                        self._handle_json_event(obj)
-                    except ValueError:
-                        pass
-                    pos = end + 1
-                    break
-            else:
-                break
-            start = buf.find("{", pos)
-        self._json_buffer = buf[pos:]
+    # def _init_property(self, property_address: PropertyAddress):
+    #     """Initialize progress state for a new property."""
+    #     key = _address_key(property_address)
+    #     self._model.begin_property(property_address, key)
+    #     self.property_list_view.set_property_running(property_address)
 
-    def _init_property(self, property_address: PropertyAddress):
-        """Initialize progress state for a new property."""
-        key = _address_key(property_address)
-        self._model.begin_property(property_address, key)
-        self.property_list_view.set_property_running(property_address)
+    # def _event_property_address(self, property_address) -> PropertyAddress:
+    #     """Resolve progress-event property address to a PropertyAddress instance."""
+    #     if isinstance(property_address, PropertyAddress):
+    #         return property_address
 
-    def _event_property_address(self, property_address) -> PropertyAddress:
-        """Resolve progress-event property address to a PropertyAddress instance."""
-        if isinstance(property_address, PropertyAddress):
-            return property_address
+    #     property_name = getattr(property_address, "propertyName", str(property_address))
+    #     property_indices = list(getattr(property_address, "propertyIndices", []))
+    #     return PropertyAddress(
+    #         propertyName=str(property_name),
+    #         propertyIndices=property_indices,
+    #     )
 
-        property_name = getattr(property_address, "propertyName", str(property_address))
-        property_indices = list(getattr(property_address, "propertyIndices", []))
-        return PropertyAddress(
-            propertyName=str(property_name),
-            propertyIndices=property_indices,
-        )
+    # def _end_property_transition(self):
+    #     """End transition pause and allow next property start."""
+    #     self._waiting_transition = False
 
-    def _end_property_transition(self):
-        """End transition pause and allow next property start."""
-        self._waiting_transition = False
+    # def _event_query_address(self, query_address):
+    #     """Resolve progress-event query address to a QueryAddress instance."""
+    #     if isinstance(query_address, QueryAddress):
+    #         return query_address
 
-    def _event_query_address(self, query_address):
-        """Resolve progress-event query address to a QueryAddress instance."""
-        if isinstance(query_address, QueryAddress):
-            return query_address
+    #     return QueryAddress(
+    #         queryID=int(getattr(query_address, "queryID")),
+    #         property=self._event_property_address(getattr(query_address, "property")),
+    #     )
 
-        return QueryAddress(
-            queryID=int(getattr(query_address, "queryID")),
-            property=self._event_property_address(getattr(query_address, "property")),
-        )
+    # def _set_query_block_display(
+    #     self,
+    #     query_id: int,
+    #     display_status: str,
+    #     verification_status: Status = Status.UNKNOWN,
+    # ) -> None:
+    #     """Update a query node's label and color in the currently displayed graph."""
+    #     query_block = self.workflow_generator.get_query_block(query_id)
+    #     if query_block is None:
+    #         return
 
-    def _set_query_block_display(
-        self,
-        query_id: int,
-        display_status: str,
-        verification_status: Status = Status.UNKNOWN,
-    ) -> None:
-        """Update a query node's label and color in the currently displayed graph."""
-        query_block = self.workflow_generator.get_query_block(query_id)
-        if query_block is None:
-            return
+    #     query_block.display_status = display_status
+    #     self.workflow_generator.update_status(query_block, verification_status)
 
-        query_block.display_status = display_status
-        self.workflow_generator.update_status(query_block, verification_status)
+    #     selected_query = self._selected_query_block()
+    #     if selected_query is not None and selected_query.block_ref.id == query_id:
+    #         tab_title = f"{selected_query.block_ref.title} - {selected_query.block_ref.path.split('/')[-1]}"
+    #         self._show_query_details(selected_query.block_ref, tab_title)
 
-        selected_query = self._selected_query_block()
-        if selected_query is not None and selected_query.block_ref.id == query_id:
-            tab_title = f"{selected_query.block_ref.title} - {selected_query.block_ref.path.split('/')[-1]}"
-            self._show_query_details(selected_query.block_ref, tab_title)
+    # def _start_query_spinner(self, query_id: int) -> None:
+    #     """Mark a query node as running and begin animating its spinner."""
+    #     self._running_query_ids.add(query_id)
+    #     self._set_query_block_display(
+    #         query_id,
+    #         self._query_spinner_frames[self._query_spinner_index],
+    #         Status.UNKNOWN,
+    #     )
+    #     if not self._query_spinner_timer.isActive():
+    #         self._query_spinner_timer.start()
 
-    def _start_query_spinner(self, query_id: int) -> None:
-        """Mark a query node as running and begin animating its spinner."""
-        self._running_query_ids.add(query_id)
-        self._set_query_block_display(
-            query_id,
-            self._query_spinner_frames[self._query_spinner_index],
-            Status.UNKNOWN,
-        )
-        if not self._query_spinner_timer.isActive():
-            self._query_spinner_timer.start()
+    # def _finish_query_spinner(self, query_id: int, satisfied: bool) -> None:
+    #     """Replace a running query spinner with a final SAT/UNSAT state."""
+    #     self._running_query_ids.discard(query_id)
+    #     self._set_query_block_display(
+    #         query_id,
+    #         "SAT" if satisfied else "UNSAT",
+    #         Status.VERIFIED if satisfied else Status.DISPROVEN,
+    #     )
+    #     if not self._running_query_ids:
+    #         self._query_spinner_timer.stop()
 
-    def _finish_query_spinner(self, query_id: int, satisfied: bool) -> None:
-        """Replace a running query spinner with a final SAT/UNSAT state."""
-        self._running_query_ids.discard(query_id)
-        self._set_query_block_display(
-            query_id,
-            "SAT" if satisfied else "UNSAT",
-            Status.VERIFIED if satisfied else Status.DISPROVEN,
-        )
-        if not self._running_query_ids:
-            self._query_spinner_timer.stop()
+    # def _advance_query_spinner(self) -> None:
+    #     """Advance the spinner frame for all currently running query nodes."""
+    #     if not self._running_query_ids:
+    #         self._query_spinner_timer.stop()
+    #         return
 
-    def _advance_query_spinner(self) -> None:
-        """Advance the spinner frame for all currently running query nodes."""
-        if not self._running_query_ids:
-            self._query_spinner_timer.stop()
-            return
+    #     self._query_spinner_index = (self._query_spinner_index + 1) % len(self._query_spinner_frames)
+    #     frame = self._query_spinner_frames[self._query_spinner_index]
+    #     for query_id in self._running_query_ids:
+    #         self._set_query_block_display(query_id, frame, Status.UNKNOWN)
 
-        self._query_spinner_index = (self._query_spinner_index + 1) % len(self._query_spinner_frames)
-        frame = self._query_spinner_frames[self._query_spinner_index]
-        for query_id in self._running_query_ids:
-            self._set_query_block_display(query_id, frame, Status.UNKNOWN)
-
-    def _reset_query_block_displays(self) -> None:
-        """Clear all query-node execution labels in the currently loaded graph."""
-        for query_id in list(self.workflow_generator.query_blocks_by_id):
-            self._set_query_block_display(query_id, "", Status.UNKNOWN)
-
-    def _handle_json_event(self, event_json):
-        """Update verification progress based on decoded JSON events."""
-        if isinstance(event_json, list):
-            for ev in event_json:
-                self._handle_json_event(ev)
-            return
-
-        event = decode_progress_event(event_json)
-        match event:
-            case VerificationStart():
-                self.log_message.emit("Verification started", "blue")
-            case VerificationFinish():
-                self.log_message.emit("Verification finished successfully", "blue")
-            case MultiPropertyStart():
-                pname = event.propertyName
-                self.log_message.emit(f"Batch start for '{pname}'", "blue")
-            case MultiPropertyFinish():
-                pname = event.propertyName
-                self.log_message.emit(f"Batch finish for '{pname}'", "blue")
-            case PropertyStart():
-                property_address = self._event_property_address(event.propertyAddress)
-                self.log_message.emit(
-                    f"Property '{property_address.propertyName}' started",
-                    "green",
-                )
-
-                def init_prop():
-                    self._init_property(property_address)
-
-                if self._waiting_transition:
-                    QTimer.singleShot(self._property_pause_ms, init_prop)
-                else:
-                    init_prop()
-            case PropertyFinish():
-                property_address = self._event_property_address(event.propertyAddress)
-                self.log_message.emit(
-                    f"Property '{property_address.propertyName}' finished",
-                    "green",
-                )
-                self._model.finish_property(_address_key(property_address), verified=event.verified)
-                self.property_list_view.set_property_result(property_address, event.verified)
-                self._waiting_transition = True
-                QTimer.singleShot(self._property_pause_ms, self._end_property_transition)
-            case QueryStart():
-                query_address = self._event_query_address(event.queryAddress)
-                qid = query_address.queryID
-                self.log_message.emit(f"Query {qid} started", "black")
-                if self.current_property_address == query_address.property:
-                    self._start_query_spinner(qid)
-            case QueryFinish():
-                query_address = self._event_query_address(event.queryAddress)
-                qid = query_address.queryID
-                self._property_completed_queries += 1
-                self.log_message.emit(f"Query {qid} finished", "black")
-                if self.current_property_address == query_address.property:
-                    self._finish_query_spinner(qid, event.satisfied)
-            case _:
-                raise vehicle_lang.VehicleInternalError(f"Unknown event type: {type(event)}")
+    # def _reset_query_block_displays(self) -> None:
+    #     """Clear all query-node execution labels in the currently loaded graph."""
+    #     for query_id in list(self.workflow_generator.query_blocks_by_id):
+    #         self._set_query_block_display(query_id, "", Status.UNKNOWN)

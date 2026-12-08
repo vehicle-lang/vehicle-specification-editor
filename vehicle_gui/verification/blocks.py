@@ -5,11 +5,10 @@ This module contains verification-specific block types for the node editor.
 
 """
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from enum import Enum
 
 from vehicle_gui.utils.graph.block import Block
-from ..utils.graph import dimension as dim
 from ..utils.graph.palette import *
 
 
@@ -40,7 +39,18 @@ PALETTE = {
 
 
 class VerificationBlock(Block):
-    pass
+    @abstractmethod
+    def get_block_type(self) -> BlockType:
+        ...
+
+    def get_color_scheme(self):
+        return PALETTE[self.get_block_type()][0]
+
+    def get_socket_colors(self):
+        return PALETTE[self.get_block_type()][1]
+
+    def is_movable(self) -> bool:
+        return True
 
 class OrBlock(VerificationBlock):
     """Block representing a disjunction (OR) in verification properties"""

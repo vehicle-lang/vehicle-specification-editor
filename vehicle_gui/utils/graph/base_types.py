@@ -21,9 +21,8 @@ class Socket:
     def __init__(self, socket_type, block):
         self.s_type = socket_type
         self.block_ref = block
-        self.graphics = None  # Reference to SocketGraphics instance
-        self.socket_graphics = None  # Legacy reference to SocketGraphics instance
-        self.edges = []  # List of connected edges
+        self.graphics = None
+        self.edges = []
 
 
 class Edge:
@@ -33,9 +32,8 @@ class Edge:
         self.start_skt = start_socket
         self.end_skt = end_socket
         self.view_dim = True
-        self.graphics = None  # Reference to EdgeGraphics instance
-        self.edge_graphics = None  # Legacy reference to EdgeGraphics instance
-        
+        self.graphics: Any = None
+
         # Add this edge to the sockets
         start_socket.edges.append(self)
         end_socket.edges.append(self)

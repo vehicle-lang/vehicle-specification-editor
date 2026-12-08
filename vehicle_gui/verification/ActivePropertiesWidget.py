@@ -1,20 +1,70 @@
+from itertools import product
+
 from PyQt6.QtCore import QTimer, Qt, pyqtSignal
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QStyle, QVBoxLayout, QWidget
-import vehicle_lang
+from PyQt6.QtGui import QPainter, QPen
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QStyle, QVBoxLayout, QWidget
+from vehicle_gui.verification.VerificationModel import VerificationModel
+from vehicle_gui.verification.VerificationOptionsDialog import VerificationOptionsDialog
+from vehicle_lang.list import PropertySummary
+from vehicle_lang.verify import MultiPropertyFinish, MultiPropertyStart, PropertyAddress, PropertyFinish, PropertyStart
 
 
-def _address_key(property_address: vehicle_lang.PropertyAddress) -> tuple[str, tuple[int, ...]]:
+def _verify_properties(model: VerificationModel, parent: QWidget, properties: list[str]) -> None:
+    options = VerificationOptionsDialog(parent).get_verification_options()
+    if options:
+        model.run_verification(properties, options)
+
+
+def _address_key(property_address: PropertyAddress) -> tuple[str, tuple[int, ...]]:
     return (
         property_address.propertyName,
         tuple(property_address.propertyIndices),
     )
 
 
-def _address_label(property_address: vehicle_lang.PropertyAddress) -> str:
+def _address_label(property_address: PropertyAddress) -> str:
     if not property_address.propertyIndices:
         return property_address.propertyName
     indices = ",".join(str(i) for i in property_address.propertyIndices)
     return f"{property_address.propertyName}[{indices}]"
+
+
+class _StatusLabel(QLabel):
+    def __init__(self) -> None:
+        super().__init__("")
+        self._angle = 0
+        self._timer = QTimer(self)
+        self._timer.setInterval(80)
+        self._timer.timeout.connect(self._advance)
+        self.setFixedSize(16, 16)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
+    def start(self) -> None:
+        self.clear()
+        self.setToolTip("Verification in progress")
+        self._angle = 0
+        self._timer.start()
+        self.update()
+
+    def stop(self) -> None:
+        self._timer.stop()
+        self.update()
+
+    def _advance(self) -> None:
+        self._angle = (self._angle + 30) % 360
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        if not self._timer.isActive():
+            super().paintEvent(event)
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(self.palette().color(self.foregroundRole()), 2)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.drawArc(2, 2, 12, 12, self._angle * 16, 250 * 16)
 
 
 class _PropertyRow(QFrame):
@@ -22,10 +72,16 @@ class _PropertyRow(QFrame):
 
     clicked = pyqtSignal(object)
 
-    def __init__(self, property_address: vehicle_lang.PropertyAddress, parent: QWidget | None = None):
-        super().__init__(parent)
+    def __init__(
+        self,
+        model: VerificationModel,
+        property_address: PropertyAddress,
+        selectable: bool = True,
+    ):
+        super().__init__()
+        self._model = model
         self.property_address = property_address
-        self._running = False
+        self._selectable = selectable
         # self.setFrameStyle(QFrame.Shape.Box)
         # self.setLineWidth(1)
 
@@ -40,16 +96,22 @@ class _PropertyRow(QFrame):
         label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(label, 1)
 
-        self._status_label = QLabel("")
-        self._status_label.setFixedWidth(16)
-        self._status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._status_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._status_label = _StatusLabel()
         layout.addWidget(self._status_label, 0)
+
+        if not property_address.propertyIndices:
+            self.attack_button = QPushButton("Attack")
+            self.attack_button.setDisabled(True)
+            self.verify_button = QPushButton("Verify")
+            self.verify_button.clicked.connect(self._on_verify_clicked)
+            layout.addWidget(self.attack_button)
+            layout.addWidget(self.verify_button)
 
         self.set_selected(False)
 
     def mousePressEvent(self, event):
-        self.clicked.emit(self.property_address)
+        if self._selectable:
+            self.clicked.emit(self.property_address)
         super().mousePressEvent(event)
 
     def set_selected(self, selected: bool) -> None:
@@ -71,16 +133,22 @@ class _PropertyRow(QFrame):
             )
 
     def clear_status(self) -> None:
-        self._running = False
+        self._status_label.stop()
         self._status_label.clear()
+        self._status_label.setToolTip("")
 
-    def set_running(self, frame: str) -> None:
-        self._running = True
+    def set_running(self) -> None:
+        self._status_label.start()
+
+    def set_incomplete(self) -> None:
+        self._status_label.stop()
         self._status_label.clear()
-        self._status_label.setText(frame)
+        self._status_label.setText("?")
+        self._status_label.setToolTip("Verification did not complete")
 
     def set_result(self, verified: bool) -> None:
-        self._running = False
+        self._status_label.stop()
+        self._status_label.setToolTip("")
         icon_kind = (
             QStyle.StandardPixmap.SP_DialogApplyButton
             if verified
@@ -94,100 +162,104 @@ class _PropertyRow(QFrame):
             self._status_label.setText("")
             self._status_label.setPixmap(icon.pixmap(14, 14))
 
+    def _on_verify_clicked(self) -> None:
+        _verify_properties(self._model, self, [self.property_address.propertyName])
 
-class ActivePropertiesWidget(QScrollArea):
+class ActivePropertiesWidget(QWidget):
     """Scrollable single-selection property list for the Verification tab."""
 
     property_activated = pyqtSignal(object)
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, model:VerificationModel, parent: QWidget | None = None):
         super().__init__(parent)
+        self._model = model
         self._rows: dict[tuple[str, tuple[int, ...]], _PropertyRow] = {}
-        self._addresses: dict[tuple[str, tuple[int, ...]], vehicle_lang.PropertyAddress] = {}
+        self._group_rows: dict[str, _PropertyRow] = {}
+        self._group_results: dict[str, dict[tuple[str, tuple[int, ...]], bool]] = {}
+        self._addresses: dict[tuple[str, tuple[int, ...]], PropertyAddress] = {}
         self._selected_property_key: tuple[str, tuple[int, ...]] | None = None
         self._running_property_keys: set[tuple[str, tuple[int, ...]]] = set()
-        self._spinner_frames = ["|", "/", "-", "\\"]
-        self._spinner_index = 0
 
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setWidgetResizable(True)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
 
-        self._spinner_timer = QTimer(self)
-        self._spinner_timer.setInterval(120)
-        self._spinner_timer.timeout.connect(self._advance_spinner)
+        self.attack_all_button = QPushButton("Attack all")
+        self.attack_all_button.setDisabled(True)
+        self.verify_all_button = QPushButton("Verify all")
+        self.verify_all_button.clicked.connect(self._on_verify_all_clicked)
+        buttons_layout = QHBoxLayout()
+        buttons_layout.addWidget(self.attack_all_button)
+        buttons_layout.addWidget(self.verify_all_button)
 
-        self._content = QWidget(self)
+        self._content = QWidget()
         self._layout = QVBoxLayout(self._content)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(6)
         self._layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.setWidget(self._content)
+        self._scroll_area = QScrollArea()
+        self._scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll_area.setWidgetResizable(True)
+        self._scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll_area.setWidget(self._content)
 
-    def load_properties(
-        self,
-        property_addresses: list[vehicle_lang.PropertyAddress],
-        selected: vehicle_lang.PropertyAddress | None = None,
-    ) -> None:
-        self._rows.clear()
-        self._addresses.clear()
-        self._selected_property_key = None
-        self._running_property_keys.clear()
-        self._spinner_timer.stop()
-        self._spinner_index = 0
+        container_layout = QVBoxLayout(self)
+        container_layout.setContentsMargins(0, 0, 0, 0)
+        container_layout.setSpacing(6)
+        container_layout.addLayout(buttons_layout)
+        container_layout.addWidget(self._scroll_area)
 
-        while self._layout.count():
-            item = self._layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+        addresses = []
+        for summary in self._model.get_properties():
+            summary_addresses = summary.addresses()
+            if summary.dimensions:
+                group_row = _PropertyRow(model, PropertyAddress(summary.name, ()), selectable=False)
+                self._group_rows[summary.name] = group_row
+                self._layout.addWidget(group_row)
+            for address in summary_addresses:
+                key = _address_key(address)
+                row = _PropertyRow(model, address)
+                row.clicked.connect(self._on_row_clicked)
+                self._layout.addWidget(row)
+                self._rows[key] = row
+                self._addresses[key] = address
+                addresses.append(address)
 
-        for property_address in property_addresses:
-            key = _address_key(property_address)
-            row = _PropertyRow(property_address, self._content)
-            row.clicked.connect(self._on_row_clicked)
-            self._layout.addWidget(row)
-            self._rows[key] = row
-            self._addresses[key] = property_address
+        self.set_selected_property(addresses[0] if addresses else None)
 
-        if selected and _address_key(selected) in self._rows:
-            self.set_selected_property(selected)
-        elif property_addresses:
-            self.set_selected_property(property_addresses[0])
+        self._model.signals.multiPropertyStart.connect(self._on_multi_property_start)
+        self._model.signals.multiPropertyEnd.connect(self._on_multi_property_end)
+        self._model.signals.propertyStart.connect(self._on_property_start)
+        self._model.signals.propertyEnd.connect(self._on_property_end)
 
-    def set_selected_property(self, property_address: vehicle_lang.PropertyAddress | None) -> None:
+    def set_selected_property(self, property_address: PropertyAddress | None) -> None:
         key = _address_key(property_address) if property_address is not None else None
         self._selected_property_key = key if key in self._rows else None
         for row_key, row in self._rows.items():
             row.set_selected(row_key == self._selected_property_key)
 
-    def selected_property(self) -> vehicle_lang.PropertyAddress | None:
+    def selected_property(self) -> PropertyAddress | None:
         if self._selected_property_key is None:
             return None
         return self._addresses.get(self._selected_property_key)
 
-    def has_property(self, property_address: vehicle_lang.PropertyAddress) -> bool:
+    def has_property(self, property_address: PropertyAddress) -> bool:
         return _address_key(property_address) in self._rows
 
     def reset_statuses(self) -> None:
         self._running_property_keys.clear()
-        self._spinner_timer.stop()
-        self._spinner_index = 0
-        for row in self._rows.values():
+        self._group_results.clear()
+        for row in (*self._rows.values(), *self._group_rows.values()):
             row.clear_status()
 
-    def set_property_running(self, property_address: vehicle_lang.PropertyAddress) -> None:
+    def set_property_running(self, property_address: PropertyAddress) -> None:
         key = _address_key(property_address)
         row = self._rows.get(key)
         if row is None:
             return
 
         self._running_property_keys.add(key)
-        row.set_running(self._spinner_frames[self._spinner_index])
-        if not self._spinner_timer.isActive():
-            self._spinner_timer.start()
+        row.set_running()
 
-    def set_property_result(self, property_address: vehicle_lang.PropertyAddress, verified: bool) -> None:
+    def set_property_result(self, property_address: PropertyAddress, verified: bool) -> None:
         key = _address_key(property_address)
         row = self._rows.get(key)
         if row is None:
@@ -195,21 +267,45 @@ class ActivePropertiesWidget(QScrollArea):
 
         self._running_property_keys.discard(key)
         row.set_result(verified)
-        if not self._running_property_keys:
-            self._spinner_timer.stop()
+    def _on_multi_property_start(self, event: MultiPropertyStart) -> None:
+        name = event.propertyName
+        for key, row in self._rows.items():
+            if key[0] == name:
+                self._running_property_keys.discard(key)
+                row.clear_status()
+        group_row = self._group_rows.get(name)
+        if group_row is not None:
+            self._group_results[name] = {}
+            group_row.set_running()
 
-    def _advance_spinner(self) -> None:
-        if not self._running_property_keys:
-            self._spinner_timer.stop()
-            return
+    def _on_property_start(self, event: PropertyStart) -> None:
+        self.set_property_running(event.propertyAddress)
 
-        self._spinner_index = (self._spinner_index + 1) % len(self._spinner_frames)
-        frame = self._spinner_frames[self._spinner_index]
-        for key in self._running_property_keys:
-            row = self._rows.get(key)
-            if row is not None:
-                row.set_running(frame)
+    def _on_property_end(self, event: PropertyFinish) -> None:
+        address = event.propertyAddress
+        key = _address_key(address)
+        self.set_property_result(address, event.verified)
+        if address.propertyName in self._group_results and key in self._rows:
+            self._group_results[address.propertyName][key] = event.verified
 
-    def _on_row_clicked(self, property_address: vehicle_lang.PropertyAddress) -> None:
+    def _on_multi_property_end(self, event: MultiPropertyFinish) -> None:
+        name = event.propertyName
+        group_row = self._group_rows.get(name)
+        expected = {key for key in self._rows if key[0] == name}
+        if group_row is not None and name in self._group_results:
+            results = self._group_results.pop(name)
+            if expected and results.keys() == expected:
+                group_row.set_result(all(results.values()))
+            else:
+                group_row.set_incomplete()
+        for key in expected & self._running_property_keys:
+            self._running_property_keys.discard(key)
+            self._rows[key].set_incomplete()
+
+    def _on_verify_all_clicked(self):
+        properties = [property.name for property in self._model.get_properties()]
+        _verify_properties(self._model, self, properties)
+
+    def _on_row_clicked(self, property_address: PropertyAddress) -> None:
         self.set_selected_property(property_address)
         self.property_activated.emit(property_address)

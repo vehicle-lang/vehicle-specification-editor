@@ -17,16 +17,14 @@ from PyQt6.QtWidgets import (
 from vehicle_lang.list import PropertySummary, SpecificationSummary
 
 from vehicle_gui.error_handling import show_user_error
-from vehicle_gui.components.PropertyChoiceWidget import PropertyChoiceWidget
 from vehicle_gui.verification.VerifierSelectionWidget import KNOWN_VERIFIERS, VerifierSelectionWidget, which_all
 
 
 @dataclass
 class VerificationOptions:
     """Stored verifier selection and selected property names."""
-    verifier_path: str
-    selected_properties: List[str]
-
+    verifier_path: Path
+    timeout: int
 
 class VerificationOptionsDialog(QDialog):
     """Dialog used to select verifier binary and properties for a verify run."""
@@ -40,10 +38,9 @@ class VerificationOptionsDialog(QDialog):
         self.setModal(True)
 
         self._options: Optional[VerificationOptions] = None
-        self.verifier_paths: set[str] = set()
+        self.verifier_paths: set[Path] = set()
 
         self.verifier_selection = VerifierSelectionWidget(self)
-        self.property_view = PropertyChoiceWidget(self)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
@@ -55,8 +52,6 @@ class VerificationOptionsDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addWidget(self.verifier_selection)
-        layout.addWidget(QLabel("Choose the properties to verify."))
-        layout.addWidget(self.property_view)
         layout.addWidget(buttons)
 
         self.resize(int(self.sizeHint().width()), self.sizeHint().height())
@@ -85,13 +80,12 @@ class VerificationOptionsDialog(QDialog):
 
         self._options = VerificationOptions(
             verifier_path=self.verifier_selection.selected_verifier(),
-            selected_properties=self.property_view.selected_properties(),
+            timeout=10,
         )
         self.accept()
 
-    def get_verification_options(self, summary: SpecificationSummary) -> Optional[VerificationOptions]:
+    def get_verification_options(self) -> Optional[VerificationOptions]:
         """Open the verifier picker popup and return verifier path and selected properties."""
-        self.property_view.set_properties(summary.properties)
         result = self.exec()
         if result != int(QDialog.DialogCode.Accepted):
             return None

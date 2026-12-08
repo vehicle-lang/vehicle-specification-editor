@@ -176,7 +176,6 @@ class BezierEdgeGraphics(EdgeGraphics):
 
     def __init__(self, edge, parent=None):
         super().__init__(edge, parent)
-        super().__init__(edge, parent)
 
     def update_path(self):
         """Update path for hierarchical vertical connections with symmetric curves"""

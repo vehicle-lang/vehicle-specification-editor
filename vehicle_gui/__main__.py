@@ -10,8 +10,8 @@ import signal
 
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 
-AUTOLOAD_SPEC_PATH = "/home/matthew/Code/vehicle/examples/windController/windController.vcl"
-AUTOLOAD_NETWORK_PATH = "/home/matthew/Code/vehicle/examples/windController/controller.onnx"
+AUTOLOAD_SPEC_PATH = "/home/matthew/Code/vehicle/examples/acasXu/acasXu.vcl"
+AUTOLOAD_NETWORK_PATH = "/home/matthew/Code/vehicle/examples/acasXu/acasXu_1_7.onnx"
 
 
 def _autoload_wind_controller(editor: VehicleGUI) -> None:
