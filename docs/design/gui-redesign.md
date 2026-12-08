@@ -203,7 +203,7 @@ In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` 
 
 1. ~~Commit the threading work and the `vehicle2` worker fix.~~ Done.
 2. ~~Per-spec cache and settings; pass the time limit.~~ Done (see section 7 for what remains).
-3. Window shell: sidebar, toolbar with split buttons, file-name switcher, start screen; remove the menu bar and the tab-per-run behaviour.
+3. ~~Window shell: sidebar, toolbar with split buttons, file-name switcher, start screen; remove the menu bar and the tab-per-run behaviour.~~ Done: `vehicle_gui/shell/` (`MainWindow` wires `Sidebar`, `Toolbar`, `SpecSwitcher`, `SplitButton`, `StartScreen`, `StatusBar`), `theme/` (colours, style sheet, icons), `SpecFiles` (new/open/save/save as), `VerifyLauncher` and a single `VerifyPage`. Still to do: last results on the start screen and in the switcher (needs results restored from the cache); the Settings popover in place of `VerifySettingsDialog`; Search ▾ is disabled until Search exists.
 4. Specification view: readiness checklist, conditional sections, renderers last, errors replacing the panel.
 5. Verify view: property list with summary, filters and groups; property header with Result | Details tabs; Result states.
 6. Counter-examples in the Result tab via witness types and renderers.

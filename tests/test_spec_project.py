@@ -43,3 +43,23 @@ def test_no_time_limit_round_trips(tmp_path: Path) -> None:
     project = SpecProject(tmp_path / "spec.vcl", root=tmp_path / "specs")
     project.save_verify_settings(VerifySettings(solver=Path("/bin/solver"), timeout=None))
     assert project.load_verify_settings().timeout is None
+
+
+def test_copy_to_takes_settings_and_cache(tmp_path: Path) -> None:
+    root = tmp_path / "specs"
+    original = SpecProject(tmp_path / "spec.vcl", root=root)
+    settings = VerifySettings(solver=Path("/bin/solver"), timeout=5)
+    original.save_verify_settings(settings)
+    (original.cache_dir / "property1.vcl-plan").write_text("plan")
+
+    copy = original.copy_to(tmp_path / "copy.vcl")
+
+    assert copy.load_verify_settings() == settings
+    assert (copy.cache_dir / "property1.vcl-plan").read_text() == "plan"
+    assert copy.directory != original.directory
+
+
+def test_summary() -> None:
+    assert VerifySettings().summary() == "Choose a solver"
+    assert VerifySettings(solver=Path("/x/Marabou"), timeout=120).summary() == "Marabou · 120 s limit"
+    assert VerifySettings(solver=Path("/x/Marabou")).summary() == "Marabou · no time limit"

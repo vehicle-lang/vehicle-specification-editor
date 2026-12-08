@@ -1,69 +1,68 @@
-import sys
 import os
-from PyQt6.QtCore import QTimer
-from vehicle_gui.VehicleGUI import VehicleGUI
-from vehicle_gui.error_handling import SafeApplication, install_exception_hooks, report_exception
 import signal
+import sys
+from pathlib import Path
+
+from PyQt6.QtCore import QTimer
+
+from vehicle_gui.error_handling import SafeApplication, install_exception_hooks, report_exception
+from vehicle_gui.shell.MainWindow import MainWindow
+from vehicle_gui.theme.stylesheet import apply_theme
 
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 
-AUTOLOAD_SPEC_PATH = "/home/matthew/Code/vehicle/examples/acasXu/acasXu.vcl"
-AUTOLOAD_NETWORK_PATH = "/home/matthew/Code/vehicle/examples/acasXu/acasXu_1_7.onnx"
+# For development: set VEHICLE_GUI_AUTOLOAD=1 to open this specification, with
+# its network loaded, instead of the start screen.
+AUTOLOAD_SPEC_PATH = Path("/home/matthew/Code/vehicle/examples/acasXu/acasXu.vcl")
+AUTOLOAD_NETWORK_PATH = Path("/home/matthew/Code/vehicle/examples/acasXu/acasXu_1_7.onnx")
 
 
-def _autoload_wind_controller(editor: VehicleGUI) -> None:
-    """Load the windController spec and pre-fill the network input path."""
-    if not os.path.isfile(AUTOLOAD_SPEC_PATH):
-        print(f"Autoload skipped: specification not found: {AUTOLOAD_SPEC_PATH}")
-        return
-    if not os.path.isfile(AUTOLOAD_NETWORK_PATH):
-        print(f"Autoload skipped: network not found: {AUTOLOAD_NETWORK_PATH}")
-        return
+def _autoload(window: MainWindow) -> None:
+    """Open the autoload specification and pre-fill its network."""
+    for path in (AUTOLOAD_SPEC_PATH, AUTOLOAD_NETWORK_PATH):
+        if not path.is_file():
+            print(f"Autoload skipped: not found: {path}")
+            return
 
     try:
-        with open(AUTOLOAD_SPEC_PATH, "r", encoding="utf-8") as file:
-            editor.editor.setPlainText(file.read())
-
-        editor.input_model.set_specification_path(AUTOLOAD_SPEC_PATH)
-        editor.input_model.type_check()
+        if not window.files.open(AUTOLOAD_SPEC_PATH):
+            return
 
         # Prefer a network input named like the model file stem, else use first network input.
-        model_stem = os.path.splitext(os.path.basename(AUTOLOAD_NETWORK_PATH))[0]
-        network_boxes = [box for box in editor.resources_panel.input_boxes if box.type == "Network"]
+        network_boxes = [box for box in window.spec_view.resources_panel.input_boxes if box.type == "Network"]
         if not network_boxes:
             return
 
-        target_box = next((box for box in network_boxes if box.name == model_stem), network_boxes[0])
+        target_box = next((box for box in network_boxes if box.name == AUTOLOAD_NETWORK_PATH.stem), network_boxes[0])
         target_box.path = AUTOLOAD_NETWORK_PATH
-        target_box.input_box.setText(os.path.basename(AUTOLOAD_NETWORK_PATH))
-        target_box.input_box.setToolTip(AUTOLOAD_NETWORK_PATH)
+        target_box.input_box.setText(AUTOLOAD_NETWORK_PATH.name)
+        target_box.input_box.setToolTip(str(AUTOLOAD_NETWORK_PATH))
         target_box.is_loaded = True
         target_box.load_status_changed.emit(True)
 
-    except Exception as e:
-        del e
-        report_exception(*sys.exc_info(), title="Autoload Error", parent=editor)
+    except Exception:
+        report_exception(*sys.exc_info(), title="Autoload Error", parent=window)
+
 
 def main():
     app = SafeApplication(sys.argv)
-    # Set application style
-    app.setStyle("Fusion")
-
+    apply_theme(app)
     install_exception_hooks()
-    
+
     try:
-        editor = VehicleGUI()
-        editor.show()
-        QTimer.singleShot(0, lambda: _autoload_wind_controller(editor))
+        window = MainWindow()
+        window.show()
+        if os.environ.get("VEHICLE_GUI_AUTOLOAD"):
+            QTimer.singleShot(0, lambda: _autoload(window))
         exit_code = app.exec()
-        
+
         # Use os._exit to avoid Python cleanup that causes segfaults
         os._exit(exit_code)
-        
-    except Exception as e:
-        del e
+
+    except Exception:
         report_exception(*sys.exc_info(), title="Startup Error")
         os._exit(1)
+
 
 if __name__ == "__main__":
     main()

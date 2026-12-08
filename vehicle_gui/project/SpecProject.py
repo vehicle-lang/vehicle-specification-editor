@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
 
 from vehicle_gui.project.VerifySettings import VerifySettings
@@ -23,6 +24,18 @@ class SpecProject:
     def __init__(self, specification: Path, root: Path = SPECS_DIR):
         self.specification = specification.resolve()
         self.directory = root / _folder_name(self.specification)
+
+    def copy_to(self, specification: Path) -> SpecProject:
+        """
+        Copies the cache and settings to the project of a copy of the
+        specification, e.g. after "Save as…", and returns that project.
+        """
+        copy = SpecProject(specification, root=self.directory.parent)
+        if self.directory.is_dir() and copy.directory != self.directory:
+            shutil.copytree(self.directory, copy.directory, dirs_exist_ok=True)
+            if self._settings_path.is_file():
+                copy._save_settings(copy._load_settings())
+        return copy
 
     @property
     def cache_dir(self) -> Path:

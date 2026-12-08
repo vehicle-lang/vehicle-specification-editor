@@ -49,6 +49,9 @@ class SpecificationModel:
 		"""The cache and settings kept for the specification, if it has been saved."""
 		return self._project
 
+	def get_typing_result(self) -> TypingResult:
+		return self._specification_typing_result
+
 	def get_specification_summary(self) -> Optional[SpecificationSummary]:
 		"""Get the specification summary if it exists."""
 		if isinstance(self._specification_typing_result, SpecificationSummary):

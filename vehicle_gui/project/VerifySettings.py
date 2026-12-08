@@ -18,6 +18,13 @@ class VerifySettings:
     solver_args: tuple[str, ...] = ()
     """Extra arguments passed to the solver as written."""
 
+    def summary(self) -> str:
+        """One line describing the settings, e.g. "Marabou · 120 s limit"."""
+        if self.solver is None:
+            return "Choose a solver"
+        limit = f"{self.timeout} s limit" if self.timeout is not None else "no time limit"
+        return f"{self.solver.name} · {limit}"
+
     def to_json(self) -> dict[str, Any]:
         return {
             "solver": str(self.solver) if self.solver is not None else None,

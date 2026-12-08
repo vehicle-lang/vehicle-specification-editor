@@ -135,10 +135,9 @@ class VerificationTab(QWidget):
         self._model.signals.run_state_changed.connect(self._on_run_state_changed)
         self._model.signals.verification_failed.connect(self._on_verification_failed)
 
-        # Don't leave a solver running when the application exits.
-        app = QApplication.instance()
-        if app is not None:
-            app.aboutToQuit.connect(self._model.wait_for_stop)
+    @property
+    def model(self) -> VerificationModel:
+        return self._model
 
     def _on_stop_clicked(self) -> None:
         self.stop_button.setEnabled(False)

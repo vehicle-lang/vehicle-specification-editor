@@ -25,9 +25,9 @@ class VerifySettingsDialog(QDialog):
     saved settings. It stands in for the settings popover of the redesign.
     """
 
-    def __init__(self, parent: QWidget, settings: VerifySettings):
+    def __init__(self, parent: QWidget, settings: VerifySettings, accept_text: str = "Verify"):
         super().__init__(parent)
-        self.setWindowTitle("Verify")
+        self.setWindowTitle("Verification settings")
         self.setModal(True)
 
         self._verifier = VerifierSelectionWidget(self)
@@ -54,7 +54,7 @@ class VerifySettingsDialog(QDialog):
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
             parent=self,
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Verify")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(accept_text)
         buttons.accepted.connect(self._accept_if_valid)
         buttons.rejected.connect(self.reject)
 
