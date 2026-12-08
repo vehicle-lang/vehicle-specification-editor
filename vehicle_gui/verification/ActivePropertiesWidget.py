@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollAre
 from vehicle_gui.verification.VerificationModel import VerificationModel
 from vehicle_gui.verification.VerificationOptionsDialog import VerificationOptionsDialog
 from vehicle_lang.list import PropertySummary
-from vehicle_lang.verify import MultiPropertyFinish, MultiPropertyStart, PropertyAddress, PropertyFinish, PropertyStart
+from vehicle_lang.verify import MultiPropertyFinish, MultiPropertyStart, PropertyAddress, PropertyFinish, PropertyStart, QueryError
 
 
 def _verify_properties(model: VerificationModel, parent: QWidget, properties: list[str]) -> None:
@@ -108,6 +108,11 @@ class _PropertyRow(QFrame):
             layout.addWidget(self.verify_button)
 
         self.set_selected(False)
+
+    def set_verify_enabled(self, enabled: bool) -> None:
+        verify_button = getattr(self, "verify_button", None)
+        if verify_button is not None:
+            verify_button.setEnabled(enabled)
 
     def mousePressEvent(self, event):
         if self._selectable:
@@ -229,6 +234,8 @@ class ActivePropertiesWidget(QWidget):
         self._model.signals.multiPropertyEnd.connect(self._on_multi_property_end)
         self._model.signals.propertyStart.connect(self._on_property_start)
         self._model.signals.propertyEnd.connect(self._on_property_end)
+        self._model.signals.queryError.connect(self._on_query_error)
+        self._model.signals.run_state_changed.connect(self._on_run_state_changed)
 
     def set_selected_property(self, property_address: PropertyAddress | None) -> None:
         key = _address_key(property_address) if property_address is not None else None
@@ -287,6 +294,29 @@ class ActivePropertiesWidget(QWidget):
         self.set_property_result(address, event.verified)
         if address.propertyName in self._group_results and key in self._rows:
             self._group_results[address.propertyName][key] = event.verified
+
+    def _on_query_error(self, event: QueryError) -> None:
+        # The property cannot be decided. Its group, if any, is then marked
+        # incomplete at MultiPropertyFinish, as this property has no result.
+        key = _address_key(event.queryAddress.property)
+        row = self._rows.get(key)
+        if row is not None:
+            self._running_property_keys.discard(key)
+            row.set_incomplete()
+            row.setToolTip(event.errorMessage)
+
+    def _on_run_state_changed(self, running: bool) -> None:
+        self.verify_all_button.setEnabled(not running)
+        for row in (*self._rows.values(), *self._group_rows.values()):
+            row.set_verify_enabled(not running)
+        if not running:
+            # Anything still marked as running was interrupted, e.g. by Stop.
+            for key in self._running_property_keys:
+                self._rows[key].set_incomplete()
+            self._running_property_keys.clear()
+            for name in self._group_results:
+                self._group_rows[name].set_incomplete()
+            self._group_results.clear()
 
     def _on_multi_property_end(self, event: MultiPropertyFinish) -> None:
         name = event.propertyName

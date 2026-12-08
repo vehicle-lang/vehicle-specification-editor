@@ -10,7 +10,7 @@ readme = "PyPi-README.md"
 requires-python = ">=3.10"
 dependencies = [
     "PyQt6>=6.7.0",
-    "vehicle_lang>=0.24.1",
+    "vehicle_lang>=0.30.0",
     "superqt>=0.7.0",
     "idx2numpy>=1.2.0",
     "Pygments>=2.18.0"

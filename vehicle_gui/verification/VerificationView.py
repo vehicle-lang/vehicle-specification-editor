@@ -2,13 +2,18 @@ import os
 import json
 from typing import List
 
-from vehicle_lang import MultiPropertyFinish, MultiPropertyStart, ProgressEvent, PropertyAddress, PropertyFinish, PropertyStart, QueryAddress, QueryFinish, QueryFinish, QueryStart, VerificationFinish, VerificationStart, decode_progress_event
-from PyQt6.QtWidgets import QTabWidget, QTextEdit, QSizePolicy, QWidget, QVBoxLayout, QLabel, QHBoxLayout, QSplitter, QStackedWidget, QPushButton
+from vehicle_lang import PropertyAddress, QueryAddress
+import traceback
+
+from PyQt6.QtWidgets import QApplication, QTabWidget, QTextEdit, QSizePolicy, QWidget, QVBoxLayout, QLabel, QHBoxLayout, QSplitter, QStackedWidget, QPushButton
 from PyQt6.QtCore import pyqtSignal, Qt, QTimer, pyqtSlot
 from PyQt6.QtGui import QIcon
 from pathlib import Path
 
+from vehicle_lang.error import VehicleError, VehicleInternalError
 from vehicle_lang.list import PropertySummary
+
+from vehicle_gui.error_handling import show_unexpected_error, show_user_error
 
 # from vehicle_gui.components.QuantifiedVariableDisplayWidget import QuantifiedVariableDisplayWidget
 from vehicle_gui.components.HeaderLabel import HeaderLabel
@@ -78,7 +83,7 @@ class VerificationTab(QWidget):
         self.stop_button.setToolTip("Stop the current verification run")
         self.stop_button.setVisible(False)
         self.stop_button.setEnabled(False)
-        #self.stop_button.clicked.connect(self._on_verification_stop_requested)
+        self.stop_button.clicked.connect(self._on_stop_clicked)
         header.addWidget(self.stop_button)
         return header
 
@@ -128,7 +133,33 @@ class VerificationTab(QWidget):
     def _connect_initial_signals(self) -> None:
         """Connect high-level scene signals required on startup."""
         #self.verification_graph.signals.query_selected.connect(self._on_query_selected)
-        pass
+        self._model.signals.run_state_changed.connect(self._on_run_state_changed)
+        self._model.signals.verification_failed.connect(self._on_verification_failed)
+
+        # Don't leave a solver running when the application exits.
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self._model.wait_for_stop)
+
+    def _on_stop_clicked(self) -> None:
+        self.stop_button.setEnabled(False)
+        self._model.stop_verification()
+
+    def _on_run_state_changed(self, running: bool) -> None:
+        self.stop_button.setVisible(running)
+        self.stop_button.setEnabled(running)
+
+    def _on_verification_failed(self, error: Exception) -> None:
+        details = "".join(traceback.format_exception(error))
+        if isinstance(error, VehicleError) and not isinstance(error, VehicleInternalError):
+            show_user_error(str(error), title="Verification Error", parent=self)
+        else:
+            show_unexpected_error(
+                f"Verification failed: {error}",
+                title="Verification Error",
+                details=details,
+                parent=self,
+            )
     
     def _initialize_properties(self) -> None:
         """Populate the property list and load the initial property state."""
