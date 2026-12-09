@@ -1,84 +1,26 @@
-from collections import defaultdict
-
 from PyQt6.QtCore import QRect, QRectF, QSize, Qt
-from PyQt6.QtGui import QColor, QPainter, QPaintEvent, QTextCharFormat, QTextCursor, QTextFormat
+from PyQt6.QtGui import QColor, QPainter, QPaintEvent, QTextCursor, QTextFormat
 from PyQt6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
-from superqt.utils import CodeSyntaxHighlight
 from vehicle_lang.error import VehicleUserError
+
+from vehicle_gui.language_server.tokens import SemanticToken
+from vehicle_gui.specification.SemanticHighlighter import ERROR_COLOUR, SemanticHighlighter
 
 from vehicle_gui.theme.Colors import Colors
 from vehicle_gui.theme.stylesheet import mono_font
 
-_ERROR_MARK = QColor("#D92D20")
 _ERROR_LINE = QColor("#FEF3F2")
 _CURRENT_LINE = QColor("#F7F8FA")
 
 
-class ExtendedSyntaxHighlight(CodeSyntaxHighlight):
-    """Syntax highlighter for Vehicle language with error highlighting"""
-    def __init__(self, parent, lang, theme):
-        self.line_errors = defaultdict(list[VehicleUserError])  # Map line numbers to lists of errors
-        super().__init__(parent, lang, theme)
-
-        # Squiggle format for errors
-        self.error_format = QTextCharFormat()
-        self.error_format.setUnderlineColor(_ERROR_MARK)
-        self.error_format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.SpellCheckUnderline)
-
-    def set_errors(self, errors: list[VehicleUserError]):
-        """Set the list of errors to highlight"""
-        self.line_errors.clear()
-        for err in errors:
-            provenance = err.provenance
-            if provenance:
-                line = provenance.lineno
-                self.line_errors[line].append(err)
-        self.rehighlight()
-
-    def highlightBlock(self, text):
-        """Highlight the current block, adding error highlights if needed"""
-        super().highlightBlock(text)
-        if not text: return
-
-        block_number = self.currentBlock().blockNumber() + 1
-
-        for err in self.line_errors.get(block_number, []):
-            prov = err.provenance
-            if block_number == prov.lineno and block_number == prov.end_lineno:     
-                # Single-line error
-                start_idx = max(0, prov.col_offset - 1)
-                end_idx = min(len(text) - 1, prov.end_col_offset - 2)
-            elif block_number == prov.lineno:                                
-                # First line of multi-line error
-                start_idx = max(0, prov.col_offset - 1)
-                end_idx = len(text) - 1
-            elif block_number == prov.end_lineno:                                  
-                # Last line of multi-line error
-                start_idx = 0
-                end_idx = min(len(text) - 1, prov.end_col_offset - 2)
-            elif prov.lineno < block_number < prov.end_lineno:                      
-                # Middle line of multi-line error
-                start_idx = 0
-                end_idx = len(text) - 1
-            else:
-                # No error on this line
-                continue                                                    
-                
-            # Overlay error underline while preserving token foreground/background.
-            length = max(0, end_idx - start_idx + 1)
-            base_format = QTextCharFormat(self.format(start_idx))
-            base_format.merge(self.error_format)
-            self.setFormat(start_idx, length, base_format)
-
-            
 class CodeEditor(QPlainTextEdit):
     """
-    The specification's text, syntax-highlighted, with line numbers. Errors
+    The specification's text, coloured as the language server says, with line numbers. Errors
     are underlined, their lines tinted and marked in the margin, and
     explained when the mouse is over them.
     """
 
-    def __init__(self, lang: str, theme: str, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("CodeEditor")
         self.setFont(mono_font(13))
@@ -87,7 +29,7 @@ class CodeEditor(QPlainTextEdit):
         self.setPlaceholderText("Write your Vehicle specification here…")
 
         self._gutter = _Gutter(self)
-        self.highlighter = ExtendedSyntaxHighlight(self.document(), lang, theme)
+        self.highlighter = SemanticHighlighter(self.document())
 
         self.blockCountChanged.connect(lambda _count: self._update_gutter_width())
         self.updateRequest.connect(self._update_gutter)
@@ -98,15 +40,16 @@ class CodeEditor(QPlainTextEdit):
         self.setMouseTracking(True)
         self.viewport().installEventFilter(self)
 
+    def show_tokens(self, tokens: list[SemanticToken]) -> None:
+        self.highlighter.set_tokens(tokens)
+
     # Errors
 
-    def add_errors(self, errors: list[VehicleUserError]) -> None:
+    def show_errors(self, errors: list[VehicleUserError]) -> None:
+        """Marks these errors, and no others."""
         self.highlighter.set_errors(errors)
         self._update_line_highlights()
         self._gutter.update()
-
-    def clear_errors(self) -> None:
-        self.add_errors([])
 
     def show_error(self, error: VehicleUserError) -> None:
         """Selects the text the error is about, and scrolls to it."""
@@ -203,7 +146,7 @@ class CodeEditor(QPlainTextEdit):
                 line = block.blockNumber() + 1
                 if line in error_lines:
                     painter.setPen(Qt.PenStyle.NoPen)
-                    painter.setBrush(_ERROR_MARK)
+                    painter.setBrush(ERROR_COLOUR)
                     painter.drawEllipse(QRectF(_Gutter.PADDING, top + (line_height - 8) / 2, 8, 8))
                 painter.setPen(QColor(Colors.UNDECIDED))
                 painter.drawText(

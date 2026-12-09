@@ -45,7 +45,7 @@ class VerifyLauncher(QObject):
     def verify_all(self) -> None:
         if not self._files.ensure_saved():
             return
-        if self._model.get_specification_summary() is None:
+        if self._model.summary is None:
             return  # It doesn't type-check, which the toolbar already shows.
         missing = self._resources.missing()
         if missing:

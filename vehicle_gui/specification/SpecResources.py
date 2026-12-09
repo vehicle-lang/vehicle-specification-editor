@@ -7,7 +7,7 @@ from vehicle_lang.list import SpecificationSummary
 from vehicle_gui.project.ResourceChoices import ParameterValue, ResourceChoices
 from vehicle_gui.project.SpecProject import SpecProject
 from vehicle_gui.specification.ResourceInputsModel import ResourceInputsModel
-from vehicle_gui.specification.SpecificationModel import SpecificationModel, TypingResult
+from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.VariableRenders import VariableRenderer, load_renderer_classes
 
 
@@ -31,7 +31,7 @@ class SpecResources(QObject):
         self._renderers = {renderer.name(): renderer for renderer in load_renderer_classes()}
 
         model.signals.specification_path_changed.connect(self._on_path_changed)
-        model.signals.specification_typing_result_changed.connect(self._on_typing_result_changed)
+        model.signals.summary_changed.connect(self._on_summary_changed)
 
     # The declarations
 
@@ -127,8 +127,8 @@ class SpecResources(QObject):
             self._choices = self._project.load_resource_choices() if self._project else ResourceChoices()
             self.changed.emit()
 
-    def _on_typing_result_changed(self, result: TypingResult) -> None:
-        self._summary = result if isinstance(result, SpecificationSummary) else None
+    def _on_summary_changed(self, summary: Optional[SpecificationSummary]) -> None:
+        self._summary = summary
         self.changed.emit()
 
     def _save(self) -> None:

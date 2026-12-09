@@ -20,7 +20,7 @@ def projects(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _open(model: SpecificationModel, path: Path | None) -> None:
     model.set_specification_path(path)
-    model.set_specification_typing_result(list_entities(path) if path else None)
+    model.set_summary(list_entities(path) if path else None)
 
 
 def test_choices_are_kept_per_specification(projects: Path) -> None:

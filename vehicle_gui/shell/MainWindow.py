@@ -4,6 +4,7 @@ from typing import Optional
 from PyQt6.QtGui import QAction, QCloseEvent, QKeySequence
 from PyQt6.QtWidgets import QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
+from vehicle_gui.language_server.LanguageClient import LanguageClient
 from vehicle_gui.project.RecentSpecs import RecentSpecs
 from vehicle_gui.project.VerifySettings import VerifySettings
 from vehicle_gui.shell.Sidebar import Page, Sidebar
@@ -12,8 +13,9 @@ from vehicle_gui.shell.StartScreen import StartScreen
 from vehicle_gui.shell.StatusBar import StatusBar
 from vehicle_gui.shell.Toolbar import Toolbar
 from vehicle_gui.specification.SpecFiles import SpecFiles
-from vehicle_gui.specification.SpecificationModel import SpecificationModel, TypingResult
+from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecificationView import SpecificationView
+from vehicle_gui.specification.ServerDocument import ServerDocument
 from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.verification.VerifyLauncher import VerifyLauncher
 from vehicle_gui.verification.VerifyPage import VerifyPage
@@ -37,6 +39,8 @@ class MainWindow(QMainWindow):
         self.spec_view = SpecificationView(self._model, self.resources)
         self._verify_page = VerifyPage()
         self.files = SpecFiles(self, self.spec_view.editor, self._model, self._recent)
+        self._language_client = LanguageClient(parent=self)
+        self._server_document = ServerDocument(self._language_client, self.files.document, self._model, self)
         self._launcher = VerifyLauncher(
             self, self._model, self.files, self.resources, self._verify_page
         )
@@ -60,6 +64,7 @@ class MainWindow(QMainWindow):
 
         self._connect()
         self._show_start_screen()
+        self._language_client.start()
 
     # Layout
 
@@ -111,9 +116,11 @@ class MainWindow(QMainWindow):
         self._launcher.settings_changed.connect(self._show_verify_settings)
 
         self._model.signals.specification_path_changed.connect(self._on_spec_path_changed)
-        self._model.signals.specification_typing_result_changed.connect(self._on_typing_result_changed)
+        self._model.signals.errors_changed.connect(self._on_errors_changed)
         self.files.document.modificationChanged.connect(lambda _modified: self._show_document_state())
         self.spec_view.cursor_moved.connect(self._status.show_cursor)
+        self._server_document.tokens_changed.connect(self.spec_view.editor.show_tokens)
+        self._language_client.unavailable.connect(self._status.showMessage)
 
     # Reactions
 
@@ -139,7 +146,7 @@ class MainWindow(QMainWindow):
         self._show_verify_settings(self._launcher.settings())
         self._show_document_state()
 
-    def _on_typing_result_changed(self, _result: TypingResult) -> None:
+    def _on_errors_changed(self, _errors: list) -> None:
         self._show_document_state()
         has_errors = self._error_count() > 0
         self._toolbar.verify.setEnabled(not has_errors)
@@ -160,11 +167,11 @@ class MainWindow(QMainWindow):
         )
 
     def _error_count(self) -> int:
-        result = self._model.get_typing_result()
-        return len(result) if isinstance(result, list) else 0
+        return len(self._model.errors)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.files.confirm_discard():
+            self._language_client.stop()
             event.accept()
         else:
             event.ignore()

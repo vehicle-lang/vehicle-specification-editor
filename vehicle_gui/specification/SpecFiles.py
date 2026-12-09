@@ -73,7 +73,7 @@ class SpecFiles(QObject):
             old_project.copy_to(path)
         self._model.set_specification_path(path)
         self._recent.add(path)
-        self._model.type_check()
+        self._model.read_summary()
         return True
 
     def ensure_saved(self) -> bool:
@@ -110,11 +110,9 @@ class SpecFiles(QObject):
         self._editor.setPlainText(text)
         self.document.setModified(False)
         self._model.set_specification_path(path)
-        if path is None:
-            self._model.set_specification_typing_result(None)
-        else:
+        if path is not None:
             self._recent.add(path)
-            self._model.type_check()
+        self._model.read_summary()
         self.spec_opened.emit()
 
     def _write(self, path: Path) -> bool:
@@ -125,7 +123,7 @@ class SpecFiles(QObject):
             return False
         self.document.setModified(False)
         if path == self._model.get_specification_path():
-            self._model.type_check()
+            self._model.read_summary()
         return True
 
     def _report(self, message: str, title: str) -> None:

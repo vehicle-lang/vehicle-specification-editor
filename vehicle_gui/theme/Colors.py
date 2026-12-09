@@ -11,8 +11,12 @@ class Colors:
     FIELD = "#F7F8FA"
     FIELD_BORDER = "#CDD2DA"
     FIELD_BORDER_HOVER = "#AEB5C1"
-    # Types, as the editor colours them (external/vse_style.py).
+    # Code, coloured by what the language server says each piece of it is.
     CODE_TYPE = "#2257E7"
+    CODE_KEYWORD = "#7A3EC8"
+    CODE_COMMENT = "#3A7F1A"
+    CODE_NUMBER = "#C05621"
+    CODE_STRING = "#A31515"
 
     TEXT = "#15171C"
     TEXT_SECONDARY = "#5A6170"
