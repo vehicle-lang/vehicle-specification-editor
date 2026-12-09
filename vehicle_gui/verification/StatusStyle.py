@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 
 from vehicle_gui.theme.Colors import Colors
 from vehicle_gui.verification.Status import Status
@@ -47,6 +47,10 @@ def paint_status_icon(painter: QPainter, rect: QRectF, status: Status) -> None:
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(colours.background))
         painter.drawEllipse(rect)
+        if status in (Status.HOLDS, Status.FAILS):
+            _paint_mark(painter, rect, status)
+            painter.restore()
+            return
         font = QFont(painter.font())
         font.setPixelSize(max(8, int(rect.height() * 0.6)))
         font.setBold(True)
@@ -68,6 +72,31 @@ def paint_status_icon(painter: QPainter, rect: QRectF, status: Status) -> None:
             painter.setPen(pen)
             painter.drawEllipse(ring)
     painter.restore()
+
+
+def _paint_mark(painter: QPainter, rect: QRectF, status: Status) -> None:
+    """A tick or a cross, drawn as lines so that it is crisp at any size."""
+    size = rect.width()
+    pen = QPen(QColor(_ICON_GLYPH_COLOURS[status]), max(1.5, size * 0.11))
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+
+    def at(x: float, y: float) -> QPointF:
+        return QPointF(rect.left() + x * size, rect.top() + y * size)
+
+    path = QPainterPath()
+    if status is Status.HOLDS:
+        path.moveTo(at(0.30, 0.52))
+        path.lineTo(at(0.44, 0.66))
+        path.lineTo(at(0.71, 0.37))
+    else:
+        path.moveTo(at(0.35, 0.35))
+        path.lineTo(at(0.65, 0.65))
+        path.moveTo(at(0.65, 0.35))
+        path.lineTo(at(0.35, 0.65))
+    painter.drawPath(path)
 
 
 def format_duration(seconds: Optional[float]) -> str:

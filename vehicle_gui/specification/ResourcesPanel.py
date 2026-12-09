@@ -5,6 +5,7 @@ from PyQt6.QtGui import QTextDocument
 from PyQt6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 from vehicle_lang.list import SpecificationSummary
 
+from vehicle_gui.specification import resource_help
 from vehicle_gui.specification.ReadinessCard import ReadinessCard, readiness_checks
 from vehicle_gui.specification.ResourceCards import FilesCard, ParametersCard, RenderersCard
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
@@ -74,13 +75,13 @@ class ResourcesPanel(QScrollArea):
         cards = []
         if summary.networks:
             cards.append(FilesCard(
-                "Networks", summary.networks, "ONNX networks (*.onnx);;All Files (*)",
-                resources.network, resources.set_network,
+                "Networks", resource_help.NETWORKS, summary.networks, "ONNX networks (*.onnx);;All Files (*)",
+                resources.network, resources.set_network, lambda: resources.folder,
             ))
         if summary.datasets:
             cards.append(FilesCard(
-                "Datasets", summary.datasets, "All Files (*)",
-                resources.dataset, resources.set_dataset,
+                "Datasets", resource_help.DATASETS, summary.datasets, "All Files (*)",
+                resources.dataset, resources.set_dataset, lambda: resources.folder,
             ))
         if summary.parameters:
             cards.append(ParametersCard(resources, summary.parameters))

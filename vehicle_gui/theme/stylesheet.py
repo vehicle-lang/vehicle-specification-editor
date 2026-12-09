@@ -16,6 +16,8 @@ from vehicle_gui.theme.icons import icon_file
 
 UI_FONTS = ["Inter", "Segoe UI", "Helvetica Neue", "Arial"]
 _MONO_FONTS = ["JetBrains Mono", "Cascadia Mono", "Menlo", "Consolas"]
+# The editor's text, and code shown beside it at the same size.
+CODE_FONT_SIZE = 14
 
 
 def mono_font(pixel_size: int | None = None, base: QFont | None = None) -> QFont:
@@ -243,6 +245,10 @@ QMenu::item:selected {{
 QMenu::item:disabled {{
     color: {C.UNDECIDED};
 }}
+/* A renderer that can't be chosen, with why not: lined up with the menu's items. */
+#UnavailableRenderer {{
+    padding: 7px 10px 7px 34px;
+}}
 QMenu::separator {{
     height: 1px;
     background: {C.DIVIDER};
@@ -404,7 +410,7 @@ QSpinBox:focus {{
     font-weight: 600;
     font-size: 14px;
 }}
-#CardHint, #CardNote, #CheckValue, #DeclarationType, #EditorDetails {{
+#CardHint, #CardNote, #CheckValue, #EditorDetails {{
     color: {C.TEXT_SECONDARY};
     font-size: 12px;
 }}
@@ -429,7 +435,7 @@ QSpinBox:focus {{
     background: {C.ERROR_BACKGROUND};
 }}
 #ReadinessBadge[ready="true"] {{
-    background: {C.ACCENT_SOFT};
+    background: {C.HOLDS_BACKGROUND};
 }}
 #CardSubtitle {{
     color: {C.ERROR_TEXT};
@@ -438,14 +444,6 @@ QSpinBox:focus {{
 }}
 #CardDivider {{
     background: {C.DIVIDER};
-}}
-#CheckDot {{
-    border-radius: 4px;
-    border: 1.5px solid #D92D20;
-}}
-#CheckDot[ok="true"] {{
-    border: none;
-    background: {C.HOLDS};
 }}
 #CheckValue {{
     color: {C.TEXT_SECONDARY};
@@ -504,7 +502,7 @@ QLineEdit[missing="true"] {{
     background: {C.MISSING_BACKGROUND};
 }}
 QLineEdit[invalid="true"] {{
-    border-color: #D92D20;
+    border-color: {C.ERROR_MARKER};
     background: #FEF3F2;
 }}
 QComboBox {{
@@ -530,6 +528,23 @@ QComboBox QAbstractItemView {{
     selection-background-color: {C.HOVER};
     selection-color: {C.TEXT};
     outline: none;
+}}
+/* Opens the renderers' menu, looking like a drop-down. */
+#RendererField {{
+    min-height: 30px;
+    padding: 0 30px 0 10px;
+    border: 1px solid {C.FIELD_BORDER};
+    border-radius: 8px;
+    background: {C.FIELD};
+    color: {C.TEXT};
+    text-align: left;
+}}
+#RendererField:hover {{
+    border-color: {C.FIELD_BORDER_HOVER};
+}}
+#RendererField:pressed {{
+    border-color: {C.ACCENT};
+    background: {C.SURFACE};
 }}
 #FileField {{
     border: 1px solid {C.FIELD_BORDER};
@@ -636,30 +651,29 @@ QComboBox QAbstractItemView {{
     border-bottom: 1px solid {C.DIVIDER};
 }}
 #PropertyListTitle {{
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
 }}
-#SegmentedControl {{
+#PropertyCount {{
+    padding: 1px 8px;
+    border-radius: 9px;
+    background: {C.HOVER};
+    color: {C.TEXT_SECONDARY};
+    font-size: 12px;
+    font-weight: 600;
+}}
+#ProgressTitle {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 12px;
+    font-weight: 600;
+}}
+#ProgressChecked {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 12px;
+}}
+#FilterTiles {{
     background: {C.HOVER};
     border-radius: 8px;
-}}
-#Segment {{
-    min-height: 24px;
-    padding: 0 8px;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    background: transparent;
-    color: {C.TEXT_SECONDARY};
-    font-size: 13px;
-}}
-#Segment:hover {{
-    color: {C.TEXT};
-}}
-#Segment:checked {{
-    background: {C.SURFACE};
-    border-color: {C.BORDER};
-    color: {C.TEXT};
-    font-weight: 600;
 }}
 #PropertyTree::branch, #PropertyTree::branch:selected, #PropertyTree::branch:hover {{
     background: transparent;
@@ -670,7 +684,7 @@ QComboBox QAbstractItemView {{
     show-decoration-selected: 0;
     background: transparent;
     border: none;
-    padding: 6px;
+    padding: 0;
     outline: none;
 }}
 
@@ -817,6 +831,11 @@ QComboBox QAbstractItemView {{
     background: transparent;
     border: none;
 }}
+#RendererLabel {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 13px;
+    background: transparent;
+}}
 #RendererButton {{
     min-height: 24px;
     padding: 0 8px;
@@ -889,6 +908,13 @@ QComboBox QAbstractItemView {{
 }}
 #DetailsSide {{
     border-left: 1px solid {C.BORDER};
+}}
+/* Dividers that can be dragged: the gap between the Spec page's columns, and the edge of the canvas. */
+#SpecSplitter::handle {{
+    background: transparent;
+}}
+#DetailsSplitter::handle {{
+    background: {C.CANVAS};
 }}
 #QueryPanelTitle {{
     font-size: 16px;

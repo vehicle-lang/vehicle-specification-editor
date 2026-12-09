@@ -83,3 +83,66 @@ def test_witness_values_become_arrays_text_and_json() -> None:
     witness = {"x": tensor}
     assert witness_text(witness) == "x = [[0.5 0]\n [1 -0.75]]"
     assert witness_json(witness) == {"x": [[0.5, 0.0], [1.0, -0.75]]}
+
+
+def test_every_renderer_is_offered_with_why_it_cannot_draw_a_type() -> None:
+    from vehicle_gui.renderers.RendererOption import RendererOption
+
+    registry = RendererRegistry()
+    options = registry.options_for("Tensor Real [5]")
+    assert options[0] == RendererOption("Text")
+    [image] = [option for option in options if option.name == "Grayscale Image"]
+    assert not image.available and "two dimensions" in image.unavailable
+
+
+@pytest.mark.parametrize(
+    ("type_text", "offered"),
+    [
+        ("Tensor Real [28, 28]", {"Text", "Grayscale Image"}),
+        ("Tensor Real [3, 32, 32]", {"Text", "RGB Image"}),
+        ("Tensor Real [32, 32, 3]", {"Text", "RGB Image"}),
+        ("Tensor Real [10]", {"Text", "Logits", "Probability Distribution"}),
+        ("Tensor Real [5]", {"Text", "Logits", "Probability Distribution", "ACAS Xu Encounter"}),
+        ("Real", {"Text"}),
+    ],
+)
+def test_each_renderer_offers_itself_for_the_shapes_it_draws(type_text: str, offered: set[str]) -> None:
+    assert set(RendererRegistry().names_for(type_text)) == offered
+
+
+def test_the_new_renderers_draw_without_failing() -> None:
+    from vehicle_gui.renderers.AcasXuRenderer import AcasXuRenderer
+    from vehicle_gui.renderers.LogitsRenderer import LogitsRenderer, softmax
+    from vehicle_gui.renderers.ProbabilityRenderer import ProbabilityRenderer
+    from vehicle_gui.renderers.RGBImageRenderer import RGBImageRenderer
+
+    for renderer, data in (
+        (RGBImageRenderer(), np.random.default_rng(0).random((3, 8, 8))),
+        (LogitsRenderer(), np.array([1.0, -2.0, 3.5])),
+        (ProbabilityRenderer(), np.array([0.2, 0.5, 0.3])),
+        (AcasXuRenderer(), np.array([1799.99, 0.06, 3.1, 980, 1089.05])),
+    ):
+        renderer.render(data)
+        renderer.widget.grab()
+    assert np.isclose(softmax(np.array([1.0, 2.0, 3.0])).sum(), 1.0)
+
+
+def test_the_renderer_menu_puts_those_that_cannot_draw_the_type_in_a_sub_menu() -> None:
+    from vehicle_gui.components.RendererMenu import RendererMenu
+    from vehicle_gui.renderers.RendererOption import RendererOption
+
+    menu = RendererMenu([
+        RendererOption("Text"),
+        RendererOption("Grayscale Image"),
+        RendererOption("Logits", unavailable="Needs a vector"),
+    ])
+    menu.set_current("Grayscale Image")
+    assert [(a.text(), a.isChecked()) for a in menu.available_actions] == [("Text", False), ("Grayscale Image", True)]
+    assert menu.unavailable_menu is not None and menu.unavailable_menu.title() == f"{RendererMenu.UNAVAILABLE_TITLE} (1)"
+    assert len(menu.unavailable_menu.actions()) == 1 and not menu.unavailable_menu.actions()[0].isEnabled()
+
+    chosen = []
+    menu.renderer_chosen.connect(chosen.append)
+    menu.available_actions[0].trigger()
+    assert chosen == ["Text"]
+    assert RendererMenu([RendererOption("Text")]).unavailable_menu is None

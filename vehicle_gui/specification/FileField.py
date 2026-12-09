@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
@@ -17,8 +17,16 @@ class FileField(QFrame):
     file_chosen = pyqtSignal(Path)
     cleared = pyqtSignal()
 
-    def __init__(self, dialog_title: str, file_filter: str, parent: QWidget | None = None):
+    def __init__(
+        self,
+        dialog_title: str,
+        file_filter: str,
+        folder: Callable[[], Optional[Path]] = lambda: None,
+        parent: QWidget | None = None,
+    ):
+        """`folder` gives where to look when no file is chosen yet, e.g. the specification's folder."""
         super().__init__(parent)
+        self._folder = folder
         self.setObjectName("FileField")
         self._dialog_title = dialog_title
         self._file_filter = file_filter
@@ -67,9 +75,15 @@ class FileField(QFrame):
             self.file_chosen.emit(Path(chosen))
 
     def _start_at(self) -> str:
-        """The file chosen now, so the dialog opens in its folder with it selected; else the dialog's default."""
-        if self._path is None:
-            return ""
-        if self._path.is_file():
-            return str(self._path)
-        return str(self._path.parent) if self._path.parent.is_dir() else ""
+        """
+        The file chosen now, so the dialog opens in its folder with it
+        selected; else its folder, if it still exists; else `folder`; else
+        the dialog's default.
+        """
+        if self._path is not None:
+            if self._path.is_file():
+                return str(self._path)
+            if self._path.parent.is_dir():
+                return str(self._path.parent)
+        folder = self._folder()
+        return str(folder) if folder is not None and folder.is_dir() else ""

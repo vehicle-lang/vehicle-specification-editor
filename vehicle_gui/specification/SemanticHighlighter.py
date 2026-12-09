@@ -4,9 +4,10 @@ from PyQt6.QtGui import QColor, QSyntaxHighlighter, QTextBlockUserData, QTextCha
 from vehicle_lang.error import VehicleUserError
 
 from vehicle_gui.language_server.tokens import SemanticToken
+from vehicle_gui.theme.Colors import Colors
 from vehicle_gui.theme.syntax import token_formats
 
-ERROR_COLOUR = QColor("#D92D20")
+ERROR_COLOUR = QColor(Colors.ERROR_MARKER)
 
 
 class _LineTokens(QTextBlockUserData):

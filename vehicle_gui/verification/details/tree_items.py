@@ -1,10 +1,11 @@
 """The parts of a drawn query tree. Each paints itself from the shared `TreeState`, so a status change only repaints."""
 
+import math
 from collections import Counter
 from typing import Optional, Protocol
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QGraphicsItem, QGraphicsSceneHoverEvent, QStyleOptionGraphicsItem, QWidget
 
 from vehicle_gui.theme.Colors import Colors
@@ -14,6 +15,7 @@ from vehicle_gui.verification.details.QueryStatus import QueryStatus
 from vehicle_gui.verification.details.QueryStyle import QUERY_COLOURS, QUERY_ORDER
 from vehicle_gui.verification.details.tree_layout import Box, PropertyBox, QueryBlock, QueryBlockLayout
 from vehicle_gui.verification.Status import Status
+from vehicle_gui.components.instant_tooltip import hide_tooltip, show_tooltip_now
 from vehicle_gui.verification.StatusStyle import STATUS_COLOURS, format_duration, paint_status_icon
 
 # What a node is, for choosing it: ("query", id) for a query, or ("node", path) for the rest.
@@ -134,7 +136,7 @@ class HelpMarkItem(QGraphicsItem):
     def __init__(self, size: float, explanation: str, parent: QGraphicsItem):
         super().__init__(parent)
         self._size = size
-        self.setToolTip(explanation)
+        self.explanation = explanation
         self.setCursor(Qt.CursorShape.WhatsThisCursor)
         self.setAcceptHoverEvents(True)
         self._hovered = False
@@ -142,13 +144,17 @@ class HelpMarkItem(QGraphicsItem):
     def boundingRect(self) -> QRectF:
         return QRectF(0, 0, self._size, self._size)
 
+    # The explanation is shown at once, not after the usual tooltip delay.
+
     def hoverEnterEvent(self, event: QGraphicsSceneHoverEvent) -> None:
         self._hovered = True
         self.update()
+        show_tooltip_now(self.explanation, event.screenPos(), event.widget())
 
     def hoverLeaveEvent(self, event: QGraphicsSceneHoverEvent) -> None:
         self._hovered = False
         self.update()
+        hide_tooltip()
 
     def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: Optional[QWidget] = None) -> None:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -221,8 +227,29 @@ class QueryBlockItem(BoxItem):
         rows = min(pinned, self.L.MAX_PINNED) + (1 if pinned > self.L.MAX_PINNED else 0)
         return self.L.PADDING + self.L.SUMMARY + rows * self.L.ROW + 8
 
+    @classmethod
+    def size(cls, ids: tuple[int, ...], state: TreeState) -> tuple[float, float]:
+        """The width and height that fit what the block shows, given where its queries have got to."""
+        statuses = [state.query_status(query) for query in ids]
+        pinned = [query for query, status in zip(ids, statuses) if status.is_pinned]
+        widths = [
+            cls.L.grid_width(len(ids)),
+            QFontMetricsF(_summary_font()).horizontalAdvance(_summary(ids)),
+            _legend_width(Counter(statuses)),
+        ]
+        row_metrics = QFontMetricsF(_row_font())
+        for query in pinned[: cls.L.MAX_PINNED]:
+            status = state.query_status(query)
+            widths.append(
+                16 + row_metrics.horizontalAdvance(f"Query {query} · {status.label}")
+                + 16 + row_metrics.horizontalAdvance(format_duration(state.query_time(query)))
+            )
+        if len(pinned) > cls.L.MAX_PINNED:
+            widths.append(8 + row_metrics.horizontalAdvance(_more(len(pinned) - cls.L.MAX_PINNED)))
+        return math.ceil(2 * cls.L.PADDING + max(widths)), cls.L.height(len(ids), len(pinned))
+
     def _square(self, position: int) -> QRectF:
-        row, column = divmod(position, self.L.columns())
+        row, column = divmod(position, self.L.columns(len(self._ids)))
         pitch = self.L.SQUARE + self.L.GAP
         return QRectF(self.L.PADDING + column * pitch, self._grid_top() + row * pitch, self.L.SQUARE, self.L.SQUARE)
 
@@ -250,16 +277,16 @@ class QueryBlockItem(BoxItem):
         counts = Counter(statuses.values())
         width = rect.width() - 2 * self.L.PADDING
 
-        summary = " · ".join(
-            [f"{len(self._ids)} queries"] + [f"{counts[s]} {s.label.lower()}" for s in QUERY_ORDER if counts[s]]
-        )
+        # Only the number: the legend below has the count of each kind.
         painter.setPen(QColor(Colors.TEXT))
-        painter.setFont(_font(13, QFont.Weight.DemiBold))
-        painter.drawText(QRectF(self.L.PADDING, self.L.PADDING, width, self.L.SUMMARY), Qt.AlignmentFlag.AlignVCenter, summary)
+        painter.setFont(_summary_font())
+        painter.drawText(
+            QRectF(self.L.PADDING, self.L.PADDING, width, self.L.SUMMARY), Qt.AlignmentFlag.AlignVCenter, _summary(self._ids)
+        )
 
         pinned = self._pinned()
         y = self.L.PADDING + self.L.SUMMARY
-        painter.setFont(_font(13))
+        painter.setFont(_row_font())
         for query in pinned[: self.L.MAX_PINNED]:
             status = statuses[query]
             row = QRectF(self.L.PADDING, y + 1, width, self.L.ROW - 2)
@@ -281,7 +308,7 @@ class QueryBlockItem(BoxItem):
             painter.drawText(
                 QRectF(self.L.PADDING + 8, y, width, self.L.ROW),
                 Qt.AlignmentFlag.AlignVCenter,
-                f"and {len(pinned) - self.L.MAX_PINNED} more",
+                _more(len(pinned) - self.L.MAX_PINNED),
             )
 
         for position, query in enumerate(self._ids):
@@ -295,20 +322,53 @@ class QueryBlockItem(BoxItem):
 
         legend_top = self._grid_top() + self.L.grid_height(len(self._ids)) + 8
         x = float(self.L.PADDING)
-        painter.setFont(_font(12.5))
-        for status in QUERY_ORDER:
-            if not counts[status]:
-                continue
+        painter.setFont(_legend_font())
+        metrics = QFontMetricsF(_legend_font())
+        for status, label in _legend(counts):
             colours = QUERY_COLOURS[status]
             faded = colours.background == Colors.SURFACE and status is not QueryStatus.QUEUED
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(Colors.DIVIDER if faded else colours.accent))
             painter.drawRoundedRect(QRectF(x, legend_top + 5, 10, 10), 2, 2)
-            label = f"{status.label} {counts[status]}"
             painter.setPen(QColor(Colors.TEXT_SECONDARY))
-            text_width = painter.fontMetrics().horizontalAdvance(label)
+            text_width = metrics.horizontalAdvance(label)
             painter.drawText(QRectF(x + 14, legend_top, text_width + 2, self.L.LEGEND), Qt.AlignmentFlag.AlignVCenter, label)
-            x += 14 + text_width + 14
+            x += _LEGEND_MARK + text_width + _LEGEND_GAP
+
+
+# Functions, as a font can't be made before the application.
+def _summary_font() -> QFont:
+    return _font(13, QFont.Weight.DemiBold)
+
+
+def _row_font() -> QFont:
+    return _font(13)
+
+
+def _legend_font() -> QFont:
+    return _font(12.5)
+
+
+_LEGEND_MARK = 14  # A square and the space after it.
+_LEGEND_GAP = 14  # Between one entry and the next.
+
+
+def _summary(ids: tuple[int, ...]) -> str:
+    return f"{len(ids)} queries"
+
+
+def _more(count: int) -> str:
+    return f"and {count} more"
+
+
+def _legend(counts: Counter) -> list[tuple[QueryStatus, str]]:
+    return [(status, f"{status.label} {counts[status]}") for status in QUERY_ORDER if counts[status]]
+
+
+def _legend_width(counts: Counter) -> float:
+    metrics = QFontMetricsF(_legend_font())
+    entries = [_LEGEND_MARK + metrics.horizontalAdvance(label) for _status, label in _legend(counts)]
+    return sum(entries) + _LEGEND_GAP * max(len(entries) - 1, 0)
 
 
 class EdgesItem(QGraphicsItem):

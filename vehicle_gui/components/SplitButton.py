@@ -25,7 +25,7 @@ class SplitButton(QFrame):
 
         arrow = QPushButton("▾")
         arrow.setObjectName("SplitButtonArrow")
-        arrow.setFixedWidth(30)
+        arrow.setFixedWidth(28)
         arrow.setToolTip(settings_tooltip)
         arrow.setCursor(Qt.CursorShape.PointingHandCursor)
         arrow.clicked.connect(self.settings_requested)

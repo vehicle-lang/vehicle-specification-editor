@@ -1,31 +1,30 @@
 from typing import Optional
 
 from PyQt6.QtCore import QItemSelectionModel, QModelIndex, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QAbstractItemView, QFrame, QLabel, QTreeView, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QAbstractItemView, QFrame, QHBoxLayout, QLabel, QTreeView, QVBoxLayout, QWidget
 from vehicle_lang.verify import PropertyAddress
 
-from vehicle_gui.components.SegmentedControl import SegmentedControl
+from vehicle_gui.verification.FilterTiles import FilterTiles
 from vehicle_gui.verification.PropertyFilter import Filter, PropertyFilter
 from vehicle_gui.verification.PropertyListModel import ADDRESS_ROLE, PropertyListModel
 from vehicle_gui.verification.PropertyRowDelegate import PropertyRowDelegate
 from vehicle_gui.verification.RunButtons import RunButtons
 from vehicle_gui.verification.Status import Status
-from vehicle_gui.verification.SummaryBar import SummaryBar
+from vehicle_gui.verification.ProgressSummary import ProgressSummary
 from vehicle_gui.verification.VerificationResults import VerificationResults, scalar_address
-
-_FILTERS = list(Filter)
-
 
 class PropertyList(QFrame):
     """
-    The left of the Verify page: Verify all and Search all, how many
-    properties hold and fail, filters, and the properties, with groups' sub-properties beneath them. Choosing
-    one shows it on the right.
+    The left of the Verify page: Verify all and Search all, how far the
+    properties have been checked, filters that also count how many hold and
+    fail, and the properties, with groups' sub-properties beneath them.
+    Choosing one shows it on the right.
     """
 
     address_chosen = pyqtSignal(object)  # PropertyAddress
 
-    WIDTH = 264
+    WIDTH = 280
+    MARGIN = 16  # Around the top's contents; the rows line up with them.
 
     def __init__(self, results: VerificationResults, parent: QWidget | None = None):
         super().__init__(parent)
@@ -34,10 +33,11 @@ class PropertyList(QFrame):
         self._results = results
 
         self.run_buttons = RunButtons()
-        self._bar = SummaryBar()
-        # Two by two, so that each has room for a count in the thousands.
-        self._filters = SegmentedControl([filter_.value for filter_ in _FILTERS], columns=2)
-        self._filters.chosen.connect(lambda position: self._filter.set_filter(_FILTERS[position]))
+        self._count = QLabel()
+        self._count.setObjectName("PropertyCount")
+        self._progress = ProgressSummary()
+        self._filters = FilterTiles()
+        self._filters.chosen.connect(lambda filter_: self._filter.set_filter(filter_))
 
         self._model = PropertyListModel(results, self)
         self._filter = PropertyFilter(self)
@@ -48,7 +48,7 @@ class PropertyList(QFrame):
         self._tree.setItemDelegate(PropertyRowDelegate(self._tree))
         self._tree.setHeaderHidden(True)
         self._tree.setRootIsDecorated(False)
-        self._tree.setIndentation(22)
+        self._tree.setIndentation(30)
         self._tree.setUniformRowHeights(True)
         self._tree.setMouseTracking(True)
         self._tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -70,22 +70,34 @@ class PropertyList(QFrame):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self._build_top())
-        layout.addWidget(self._tree, 1)
+        rows = QVBoxLayout()
+        rows.setContentsMargins(self.MARGIN - PropertyRowDelegate.INSET, 8, self.MARGIN - PropertyRowDelegate.INSET, 8)
+        rows.addWidget(self._tree)
+        layout.addLayout(rows, 1)
 
         results.changed.connect(self._on_results_changed)
         self._on_results_changed()
 
     def _build_top(self) -> QWidget:
-        title = QLabel("Properties")
-        title.setObjectName("PropertyListTitle")
         top = QFrame()
         top.setObjectName("PropertyListTop")
+        title = QLabel("Properties", top)
+        title.setObjectName("PropertyListTitle")
+        heading = QHBoxLayout()
+        heading.setSpacing(8)
+        heading.addWidget(title)
+        heading.addWidget(self._count)
+        heading.addStretch(1)
+
         layout = QVBoxLayout(top)
-        layout.setContentsMargins(12, 12, 12, 10)
-        layout.setSpacing(10)
-        layout.addWidget(title)
+        layout.setContentsMargins(self.MARGIN, self.MARGIN, self.MARGIN, self.MARGIN)
+        layout.setSpacing(0)
+        layout.addLayout(heading)
+        layout.addSpacing(12)
         layout.addWidget(self.run_buttons)
-        layout.addWidget(self._bar)
+        layout.addSpacing(18)
+        layout.addWidget(self._progress)
+        layout.addSpacing(14)
         layout.addWidget(self._filters)
         return top
 
@@ -130,10 +142,10 @@ class PropertyList(QFrame):
 
     def _on_results_changed(self) -> None:
         counts = self._results.counts()
-        self._bar.show_counts(counts)
-        for position, filter_ in enumerate(_FILTERS):
-            count = sum(number for status, number in counts.items() if filter_.accepts(status))
-            self._filters.set_label(position, f"{filter_.value} {count:,}")
+        self._count.setText(f"{len(self._results.properties):,}")
+        self._progress.show_counts(counts)
+        for filter_ in Filter:
+            self._filters.set_count(filter_, sum(number for status, number in counts.items() if filter_.accepts(status)))
         if self._results.running:
             self._ticker.start()
         else:

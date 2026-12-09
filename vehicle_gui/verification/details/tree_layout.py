@@ -6,7 +6,7 @@ share one block, rather than a card each.
 
 import math
 from dataclasses import dataclass, field
-from typing import Union
+from typing import Callable, Union
 
 from PyQt6.QtCore import QRectF
 
@@ -26,9 +26,12 @@ DECIDED_SIZE = (260, 48)
 
 @dataclass(frozen=True)
 class QueryBlockLayout:
-    """The sizes in a block of queries."""
+    """
+    The sizes in a block of queries. Its width fits what it shows (see
+    `QueryBlockItem.size`), but its grid is never wider than `MAX_COLUMNS`.
+    """
 
-    WIDTH = 460
+    MAX_COLUMNS = 28
     PADDING = 14
     SQUARE = 12
     GAP = 3
@@ -38,12 +41,16 @@ class QueryBlockLayout:
     LEGEND = 20
 
     @classmethod
-    def columns(cls) -> int:
-        return (cls.WIDTH - 2 * cls.PADDING + cls.GAP) // (cls.SQUARE + cls.GAP)
+    def columns(cls, count: int) -> int:
+        return max(1, min(count, cls.MAX_COLUMNS))
+
+    @classmethod
+    def grid_width(cls, count: int) -> int:
+        return cls.columns(count) * (cls.SQUARE + cls.GAP) - cls.GAP
 
     @classmethod
     def grid_height(cls, count: int) -> int:
-        rows = math.ceil(count / cls.columns())
+        rows = math.ceil(count / cls.columns(count))
         return rows * (cls.SQUARE + cls.GAP) - cls.GAP
 
     @classmethod
@@ -80,17 +87,20 @@ class Box:
         return [self] + [box for child in self.children for box in child.all()]
 
 
-def lay_out(tree: PlanNode, pinned_count) -> Box:
+BlockSize = Callable[[tuple[int, ...]], tuple[float, float]]
+
+
+def lay_out(tree: PlanNode, block_size: BlockSize) -> Box:
     """
-    Boxes for the property and its plan, placed. `pinned_count(query_ids)`
-    is how many of the queries a block shows by themselves, which sets its height.
+    Boxes for the property and its plan, placed. `block_size(query_ids)` is
+    the width and height of a block of those queries, which depend on what it shows.
     """
-    root = Box(PropertyBox(), (), *PROPERTY_SIZE, [_box(tree, (0,), pinned_count)])
+    root = Box(PropertyBox(), (), *PROPERTY_SIZE, [_box(tree, (0,), block_size)])
     _place(root, 0.0, 0.0)
     return root
 
 
-def _box(node: PlanNode, path: tuple[int, ...], pinned_count) -> Box:
+def _box(node: PlanNode, path: tuple[int, ...], block_size: BlockSize) -> Box:
     if isinstance(node, QueryLeaf):
         return Box(node, path, *QUERY_SIZE)
     if isinstance(node, Decided):
@@ -98,11 +108,9 @@ def _box(node: PlanNode, path: tuple[int, ...], pinned_count) -> Box:
     box = Box(node, path, *OPERATOR_SIZE)
     if len(node.children) > BLOCK_THRESHOLD and all(isinstance(child, QueryLeaf) for child in node.children):
         ids = tuple(child.query_id for child in node.children)
-        box.children = [
-            Box(QueryBlock(ids), path + (0,), QueryBlockLayout.WIDTH, QueryBlockLayout.height(len(ids), pinned_count(ids)))
-        ]
+        box.children = [Box(QueryBlock(ids), path + (0,), *block_size(ids))]
     else:
-        box.children = [_box(child, path + (i,), pinned_count) for i, child in enumerate(node.children)]
+        box.children = [_box(child, path + (i,), block_size) for i, child in enumerate(node.children)]
     return box
 
 

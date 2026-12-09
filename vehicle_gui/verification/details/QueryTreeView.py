@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QFrame, QGraphicsItem, QGraphicsScene, QGraphicsView
 
 from vehicle_gui.theme.Colors import Colors
 from vehicle_gui.verification.details.plan_tree import PlanNode
-from vehicle_gui.verification.details.tree_items import BoxItem, EdgesItem, NodeKey, TreeState, items_for
+from vehicle_gui.verification.details.tree_items import BoxItem, EdgesItem, NodeKey, QueryBlockItem, TreeState, items_for
 from vehicle_gui.verification.details.tree_layout import QueryBlock, lay_out
 
 
@@ -37,7 +37,7 @@ class QueryTreeView(QGraphicsView):
         self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
         self._tree: Optional[PlanNode] = None
         self._state: Optional[TreeState] = None
-        self._pinned: tuple[int, ...] = ()
+        self._block_sizes: tuple[tuple[float, float], ...] = ()
         self._press: Optional[QPoint] = None
         self._bounds = QRectF()
         # Whether the tree is still as zoomed to fit, so is fitted again when the view is resized.
@@ -50,12 +50,12 @@ class QueryTreeView(QGraphicsView):
 
     def show_tree(self, tree: Optional[PlanNode], state: TreeState) -> None:
         """Draws the tree, unless it is already drawn, in which case it is only repainted."""
-        if tree == self._tree and state is self._state and self._pinned == self._pinned_counts():
+        if tree == self._tree and state is self._state and self._block_sizes == self._measure_blocks():
             self.viewport().update()
             return
         is_new = tree != self._tree
         self._tree, self._state = tree, state
-        self._pinned = self._pinned_counts()
+        self._block_sizes = self._measure_blocks()
         self._build()
         if is_new:
             self.zoom_to_fit()
@@ -78,15 +78,14 @@ class QueryTreeView(QGraphicsView):
 
     # Drawing
 
-    def _pinned_counts(self) -> tuple[int, ...]:
-        """How many queries each block shows by themselves, which sets the blocks' heights."""
+    def _measure_blocks(self) -> tuple[tuple[float, float], ...]:
+        """The size of each block of queries, which changes with what the block shows."""
         if self._tree is None or self._state is None:
             return ()
-        root = lay_out(self._tree, lambda ids: 0)
+        state = self._state
+        root = lay_out(self._tree, lambda ids: (0, 0))
         return tuple(
-            sum(self._state.query_status(query).is_pinned for query in box.content.query_ids)
-            for box in root.all()
-            if isinstance(box.content, QueryBlock)
+            QueryBlockItem.size(box.content.query_ids, state) for box in root.all() if isinstance(box.content, QueryBlock)
         )
 
     def _build(self) -> None:
@@ -96,7 +95,7 @@ class QueryTreeView(QGraphicsView):
         if self._tree is None or self._state is None:
             return
         state = self._state
-        root = lay_out(self._tree, lambda ids: sum(state.query_status(query).is_pinned for query in ids))
+        root = lay_out(self._tree, lambda ids: QueryBlockItem.size(ids, state))
         scene.addItem(EdgesItem(root))
         for box in root.all():
             for item in items_for(box, state):

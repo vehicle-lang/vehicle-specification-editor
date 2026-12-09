@@ -4,6 +4,7 @@ from typing import Optional
 from PyQt6.QtCore import QObject, pyqtSignal
 from vehicle_lang.list import SpecificationSummary
 
+from vehicle_gui.renderers.RendererOption import RendererOption
 from vehicle_gui.renderers.RendererRegistry import RendererRegistry
 from vehicle_gui.renderers.VariableRenderer import VariableRenderer
 from vehicle_gui.specification.SpecResources import SpecResources
@@ -19,8 +20,8 @@ class VariableLook:
     type_text: str
     """Its type as written, e.g. "Tensor Real [5]"."""
     renderer: str
-    renderers: list[str]
-    """The renderers that can draw it; choosing one sets it for the type everywhere."""
+    options: list[RendererOption]
+    """Every renderer, with why it can't draw it if it can't; choosing one sets it for the type everywhere."""
 
 
 class WitnessRendering(QObject):
@@ -53,12 +54,12 @@ class WitnessRendering(QObject):
         type_ = self._types.type_of(property_name, variable, shape)
         if type_ is None:
             type_text = _shape_text(shape)
-            return VariableLook(None, type_text, "Text", [])
+            return VariableLook(None, type_text, "Text", [RendererOption("Text")])
         return VariableLook(
             type_name=type_.name,
             type_text=type_.typeText,
             renderer=self._resources.renderer(type_.name, type_.typeText),
-            renderers=self._resources.renderers_for(type_.typeText),
+            options=self._resources.renderer_options(type_.typeText),
         )
 
     def create_renderer(self, look: VariableLook) -> VariableRenderer:

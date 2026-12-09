@@ -91,3 +91,53 @@ def test_a_crash_reading_the_saved_file_is_announced_not_raised(monkeypatch, tmp
     model.read_summary()
     assert crashes == ["Error: Malformed type class operation"]
     assert model.summary is None and model.errors == []
+
+
+@pytest.mark.parametrize("spread", [False, True])
+def test_a_declaration_heading_never_shows_a_window_of_its_own(spread: bool) -> None:
+    # A label shown before it has a parent becomes a window; on Wayland, GNOME
+    # then shows a busy cursor until it gives up waiting for it.
+    from PyQt6.QtWidgets import QApplication
+
+    from vehicle_gui.components.DeclarationHeading import DeclarationHeading
+
+    before = set(QApplication.topLevelWidgets())
+    heading = DeclarationHeading("x", "Vector Rat 5 -> Bool", spread=spread)
+    assert set(QApplication.topLevelWidgets()) - before == {heading}
+    assert all(label.parent() is heading for label in heading.findChildren(type(heading._name)))
+
+
+def test_a_file_field_opens_in_the_specifications_folder_until_a_file_is_chosen(tmp_path) -> None:
+    from pathlib import Path
+
+    from vehicle_gui.specification.FileField import FileField
+
+    network = tmp_path / "models" / "net.onnx"
+    network.parent.mkdir()
+    network.write_bytes(b"")
+    field = FileField("Choose", "All Files (*)", lambda: tmp_path)
+    assert field._start_at() == str(tmp_path)
+    field.show_file(network)
+    assert field._start_at() == str(network)
+    field.show_file(network.parent / "gone.onnx")
+    assert field._start_at() == str(network.parent)
+    field.show_file(Path("/no/such/folder/net.onnx"))
+    assert field._start_at() == str(tmp_path)
+    assert FileField("Choose", "All Files (*)")._start_at() == ""
+
+
+def test_a_help_mark_explains_at_once_when_the_pointer_is_over_it() -> None:
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QEnterEvent
+    from PyQt6.QtWidgets import QToolTip
+
+    from vehicle_gui.components.Card import Card
+    from vehicle_gui.components.HelpMark import HelpMark
+
+    card = Card("Networks", help_text="Networks in ONNX format (.onnx).")
+    card.show()
+    mark = card.findChild(HelpMark)
+    mark.enterEvent(QEnterEvent(QPointF(4, 4), QPointF(4, 4), QPointF(100, 100)))
+    assert QToolTip.isVisible() and ".onnx" in QToolTip.text()
+    mark.leaveEvent(None)
+    assert Card("Datasets").findChild(HelpMark) is None

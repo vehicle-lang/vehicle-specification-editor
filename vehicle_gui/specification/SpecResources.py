@@ -8,6 +8,7 @@ from vehicle_gui.project.ResourceChoices import ParameterValue, ResourceChoices
 from vehicle_gui.project.SpecProject import SpecProject
 from vehicle_gui.specification.ResourceInputsModel import ResourceInputsModel
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
+from vehicle_gui.renderers.RendererOption import RendererOption
 from vehicle_gui.renderers.RendererRegistry import RendererRegistry
 
 
@@ -40,9 +41,19 @@ class SpecResources(QObject):
         """The specification's declarations, or None if it doesn't type-check."""
         return self._summary
 
+    @property
+    def folder(self) -> Optional[Path]:
+        """The folder the specification is in, where its files are looked for first; None if it isn't saved."""
+        path = self._model.get_specification_path()
+        return path.parent if path is not None else None
+
     def renderers_for(self, type_text: str) -> list[str]:
         """The names of the renderers that can draw values of the type."""
         return self._renderers.names_for(type_text)
+
+    def renderer_options(self, type_text: str) -> list[RendererOption]:
+        """Every renderer, with why it can't draw values of the type if it can't."""
+        return self._renderers.options_for(type_text)
 
     # The choices
 

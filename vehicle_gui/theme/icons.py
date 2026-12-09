@@ -16,6 +16,7 @@ _PATHS = {
                '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
     "stop": '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="COLOUR"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    "cross": '<path d="M7 7l10 10M17 7L7 17"/>',
     "alert": '<path d="M12 6.5v7"/><path d="M12 17.5v.01"/>',
     "document": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>'
                 '<path d="M14 3v6h6M8 13h8M8 17h5"/>',

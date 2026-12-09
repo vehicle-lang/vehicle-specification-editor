@@ -10,7 +10,7 @@ from vehicle_gui.specification.LineMarker import LineMarker, paint_marker
 from vehicle_gui.specification.SemanticHighlighter import ERROR_COLOUR, SemanticHighlighter
 
 from vehicle_gui.theme.Colors import Colors
-from vehicle_gui.theme.stylesheet import mono_font
+from vehicle_gui.theme.stylesheet import CODE_FONT_SIZE, mono_font
 
 _ERROR_LINE = QColor("#FEF3F2")
 _CURRENT_LINE = QColor("#F7F8FA")
@@ -30,7 +30,7 @@ class CodeEditor(QPlainTextEdit):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("CodeEditor")
-        self.setFont(mono_font(14))
+        self.setFont(mono_font(CODE_FONT_SIZE))
         self.setFrameShape(QPlainTextEdit.Shape.NoFrame)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.setPlaceholderText("Write your Vehicle specification here…")

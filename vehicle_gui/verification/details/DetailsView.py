@@ -5,6 +5,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QStackedWidget, QVBoxLayout, QWidget
 from vehicle_lang.verify import PropertyAddress, QueryAddress
 
+from vehicle_gui.components.SideSplitter import SideSplitter
 from vehicle_gui.verification.details.operator_meaning import meaning
 from vehicle_gui.verification.details.plan_tree import Decided, Operator, PlanNode, QueryLeaf, queries
 from vehicle_gui.verification.details.QueryPanel import QueryPanel
@@ -50,13 +51,14 @@ class DetailsView(QFrame):
         self._right.setObjectName("DetailsSide")
         self._right.addWidget(self._query_panel)
         self._right.addWidget(self._note)
-        self._right.setFixedWidth(QueryPanel.WIDTH)
 
+        splitter = SideSplitter(
+            self._left, self._right, QueryPanel.WIDTH, side_minimum=280, main_minimum=240, handle_width=5,
+        )
+        splitter.setObjectName("DetailsSplitter")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addWidget(self._left, 1)
-        layout.addWidget(self._right)
+        layout.addWidget(splitter)
 
     def set_cache(self, cache: Optional[Path]) -> None:
         """The specification's cache, where Vehicle writes the plans and queries when it compiles it."""

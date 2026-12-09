@@ -1,10 +1,13 @@
 from typing import Optional
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (
+    QFrame, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
+)
 from vehicle_lang.verify import Witness, WitnessValue
 
 from vehicle_gui.components.DeclarationHeading import DeclarationHeading
+from vehicle_gui.components.RendererMenu import RendererMenu
 from vehicle_gui.renderers.values import to_array, value_text
 from vehicle_gui.theme.stylesheet import clear_layout, mono_font
 from vehicle_gui.verification.WitnessRendering import VariableLook, WitnessRendering
@@ -55,6 +58,9 @@ class _VariableBox(QFrame):
         header_layout.setContentsMargins(12, 8, 8, 8)
         header_layout.addWidget(heading, 1)
         if chooser is not None:
+            label = QLabel("Renderer:", header)
+            label.setObjectName("RendererLabel")
+            header_layout.addWidget(label)
             header_layout.addWidget(chooser)
 
         body = QVBoxLayout()
@@ -69,7 +75,7 @@ class _VariableBox(QFrame):
 
 
 class _RendererButton(QToolButton):
-    """The renderer drawing a variable; a menu of the others if there are any."""
+    """The renderer drawing a variable, which opens a menu of the others."""
 
     def __init__(self, look: VariableLook, choose):
         super().__init__()
@@ -80,14 +86,10 @@ class _RendererButton(QToolButton):
             if look.type_name
             else "Its type couldn't be told, so it is shown as text"
         )
-        others = [name for name in look.renderers if name != look.renderer]
-        if others:
-            menu = QMenu(self)
-            for name in look.renderers:
-                action = menu.addAction(name)
-                action.setCheckable(True)
-                action.setChecked(name == look.renderer)
-                action.triggered.connect(lambda _checked, name=name: choose(name))
+        if len(look.options) > 1:
+            menu = RendererMenu(look.options, self)
+            menu.set_current(look.renderer)
+            menu.renderer_chosen.connect(choose)
             self.setMenu(menu)
             self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         else:

@@ -77,3 +77,29 @@ def test_renderers_default_to_one_that_can_draw_the_type(projects: Path) -> None
     assert resources.renderers_for("Tensor Real [28, 28]") == ["Text", "Grayscale Image"]
     assert resources.renderer("Image", "Tensor Real [28, 28]") == "Text"
     assert resources.renderers_for("Index 10") == ["Text"]
+
+
+def test_sizes_that_depend_on_a_dataset_are_worked_out_from_the_one_chosen(projects: Path) -> None:
+    from vehicle_gui.specification.ResolvedProperties import ResolvedProperties
+
+    model = SpecificationModel()
+    resources = SpecResources(model, RendererRegistry())
+    properties = ResolvedProperties(model, resources)
+    spec = FIXTURES / "mnist-robustness.vcl"
+    _open(model, spec)
+    [robust] = properties.properties
+    assert robust.dimensions is None  # `Vector Bool n`, where n is the number of images.
+
+    resources.set_dataset("trainingImages", FIXTURES / "t2-images.idx")
+    resources.set_dataset("trainingLabels", FIXTURES / "t2-labels.idx")
+    properties._update()  # As the timer would, once the choices stop changing.
+    [robust] = properties.properties
+    assert robust.dimensions == [2]
+
+    # Either dataset is enough to tell n; without both, it is unknown again.
+    resources.set_dataset("trainingImages", None)
+    properties._update()
+    assert properties.properties[0].dimensions == [2]
+    resources.set_dataset("trainingLabels", None)
+    properties._update()
+    assert properties.properties[0].dimensions is None

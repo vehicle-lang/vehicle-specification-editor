@@ -30,7 +30,7 @@ These apply to all implementation work on the redesign.
 | Area | Contents |
 |---|---|
 | Left sidebar (64px) | App mark; **Spec** and **Verify** views; Settings at the bottom. |
-| Toolbar (48px) | File name with ▾ (switches spec); "Saved" / "1 error" labels. The **Verify ▾** and **Search ▾** split buttons are on the Verify page, at the top of the property list, between its title and the summary bar (`verification/RunButtons.py`). |
+| Toolbar (48px) | File name with ▾ (switches spec); "Saved" / "1 error" labels. The **Verify ▾** and **Search ▾** split buttons are on the Verify page, at the top of the property list, between its title and the progress bar (`verification/RunButtons.py`). |
 | Content | The current view. |
 | Status bar (24px) | Cursor position or run status on the left; Vehicle and editor versions on the right. |
 
@@ -47,10 +47,12 @@ Artboards: *Spec*, *SpecErrors*, *Settings*.
 **Editor** (left): syntax-highlighted source. The gutter shows each property's last result (a dot by its declaration) and type errors.
 
 **Right panel, when the spec type-checks**, in this order:
-1. **Ready to verify** checklist: Saved; Type-checks; Networks loaded (e.g. "1 of 1 loaded"); Datasets and Parameters (only if the spec has any); **Properties: which can be verified** (e.g. "All 10 can be verified", or "8 of 10 can be verified · 10 can be searched", expandable to show reasons).
+1. **Ready to verify** checklist: Saved; Type-checks; Networks loaded (e.g. "1 of 1 loaded"); Datasets and Parameters (only if the spec has any); **Properties: which can be verified** (e.g. "All 10 can be verified", or "8 of 10 can be verified · 10 can be searched", expandable to show reasons). Each check has a green tick or a red cross, and the badge is a green tick when everything is done.
+
+   In the cards below it, each declaration's name is at the left and its type at the right (no colon), at the editor's font size; a type that doesn't fit goes on the line below, at the left.
 2. **Networks**: one card per network, with its type and chosen file.
 3. **Datasets**, **Parameters**: only shown if the spec declares any.
-4. **Renderers**, last: one row per type synonym (e.g. `UnnormalisedInputVector : Tensor Real [5]`) with a renderer dropdown. Changing a renderer only redraws results; no explanatory note is needed.
+4. **Renderers**, last: one row per type synonym (e.g. `UnnormalisedInputVector : Tensor Real [5]`) with a field that opens the renderer menu, also used over a counter-example. The menu lists the renderers that can draw the type, the chosen one ticked; the others sit in a "Not applicable (N)" sub-menu, greyed out, with the reason from `supports_variable_type` under each name. Built in: Text, Grayscale Image, RGB Image (colours first or last), Logits (bars from zero, with softmax percentages), Probability Distribution (bars from 0 to 1, noting values that don't sum to 1) and ACAS Xu Encounter (the encounter seen from above, for the five unnormalised inputs). Changing a renderer only redraws results; no explanatory note is needed.
 
 **When the spec has type errors** (*SpecErrors*): the errors replace the whole right panel. Showing networks or renderers makes no sense then.
 - One card per error: kind, location as a link ("Line 136, column 52"), the message, and Expected/Actual types where present. Clicking jumps to the location.
@@ -66,11 +68,12 @@ Artboards: *Spec*, *SpecErrors*, *Settings*.
 
 ## 4. Verify view
 
-### 4.1 Property list (left, 264px)
+### 4.1 Property list (left, 280px)
 
-- **Summary** at the top: a thin stacked bar (holds / fails / undecided / running).
-- **Filter**: All *n* · Fails *n* · Holds *n* · Other *n*, two by two so that counts in the thousands fit.
-- **Rows**: status icon, name (monospace), time. No per-row Verify/Search buttons; actions live on the property screen and above the list.
+- **Heading**: "Properties" with a count badge; under it Verify all and Search all side by side, of equal width.
+- **Progress**: "Progress" and "*n* of *m* checked" over a thin stacked bar (holds / fails / undecided / running) (`ProgressSummary`).
+- **Filter**: four tiles in a row, All · Fails · Holds · Other, each with its count above its name; Fails' count red and Holds' green, grey when zero (`FilterTiles`).
+- **Rows**: lined up with the heading. Status icon (tinted disc, tick and cross drawn as lines), name (monospace), time (tabular figures, red for a failure). The chosen row has a soft blue fill and its name in blue, semibold. No per-row Verify/Search buttons; actions live on the property screen and above the list.
 - **Capability tag**: properties that can only be searched carry a "Search only" tag.
 - **Sub-properties** (properties declared over tensors, e.g. `robust : Vector Bool n` with `foreach`): an expandable **group row** (chevron, overall status, "37 of 500 fail"), with sub-properties (`robust[0]`, `robust[1]`, …) indented beneath. Counts in the summary and filters count sub-properties, not groups.
 - **No Overview screen.** Its useful parts moved: counts to the list summary; the out-of-date banner above the open property; Export report to a menu item. The Verify view opens on the first failing property, or the first property if none fail.
@@ -80,7 +83,7 @@ Artboards: *Spec*, *SpecErrors*, *Settings*.
 - Name, status pill (Holds / Fails / Undecided / Not proved / Verifying / Searching / Not checked), one-line subtitle (e.g. "Marabou found a counter-example in 0.5 s").
 - **Actions top right** as bordered buttons: Search, Verify / Re-verify, Stop (while running). A disabled Verify for a search-only property.
 - Source line: the property's text in monospace and a "Line 172 ↗" link to the editor.
-- **Result | Details tabs**, left-aligned along the bottom edge of the header. Tabs (navigation) are deliberately different in style and position from the action buttons. Details is disabled before a property has a query tree, and absent for a group.
+- **Result | Verify details tabs** (and Search details, once Search exists), left-aligned along the bottom edge of the header. Tabs (navigation) are deliberately different in style and position from the action buttons. Details is disabled before a property has a query tree, and absent for a group.
 
 ### 4.3 Result tab
 
@@ -107,9 +110,9 @@ An **out-of-date banner** appears above the header when the spec's text (saved o
 
 A `forall` property where Search finds nothing is **Not proved**, never "Holds".
 
-### 4.4 Details tab
+### 4.4 Verify details tab
 
-Selecting Details **replaces** the result card (it doesn't squeeze it to the side). Layout: query tree on the left, a panel for the selected node on the right (~400px).
+The tab is labelled "Verify details", so that Search can have a "Search details" tab of its own. Selecting it **replaces** the result card (it doesn't squeeze it to the side). Layout: query tree on the left, a panel for the selected node on the right (400px at first; the divider between them can be dragged). A block of many queries fits its contents; its first line is just the number of queries, as the legend under it counts each kind.
 
 - **Tree** (*PropertyDetails*, *RunningDetails*): property → NOT → OR → queries, following the plan (see 6.3). Leaves show query number, status (Unsatisfiable / Satisfiable / Solving / Queued / Timed out / Not run / Not needed) and time. Updates live during a run. Operators are dark pills with a "?" whose tooltip says what they mean ("Holds only if every query below is unsatisfiable…" for NOT). Drawn on a dotted canvas: drag to move, scroll to zoom, with −, + and Fit buttons; it starts fitted and centred.
 - **Node panel tabs:**
@@ -134,7 +137,7 @@ Artboards: *SearchFound*, *SearchDetails*, *SearchOnly*. "Attack" is renamed **S
 
 - Some properties can be searched but not verified (e.g. non-linear constraints). Every verifiable property is searchable.
 - Result tab: same layout as Verify results; counter-examples from Search are listed with their source; images drawn by the Grayscale Image renderer, optionally next to the input from the dataset (e.g. `trainingImages ! 1`, label 2).
-- Details tab: a search tree with the same shape as the query tree, one search per leaf (MNIST: one per other class, "OR · 9 classes"). Each leaf shows its **live score as a plain number**: score scales differ between searches and their range and direction are unknown, so no bars or colour scales yet. The node panel shows the current score, the **Search** file and **Solver answer** (values in the same form as for queries).
+- Search details tab: a search tree with the same shape as the query tree, one search per leaf (MNIST: one per other class, "OR · 9 classes"). Each leaf shows its **live score as a plain number**: score scales differ between searches and their range and direction are unknown, so no bars or colour scales yet. The node panel shows the current score, the **Search** file and **Solver answer** (values in the same form as for queries).
 - During a search the header shows "Searching · 2 counter-examples so far" and Stop.
 
 ## 5. Visual system
@@ -207,6 +210,7 @@ Things that would let the GUI do better, or stop it re-implementing Vehicle's kn
 | Query variables labelled as network inputs or outputs (and which network) in `QueryFinish.assignment` | Grouping the Solver answer | Grouped by the variables' names: `x…` inputs, `y…` outputs |
 | `QueryStart` events carrying the total number of queries, and which have been skipped | "Not needed" and progress without reading the plan | Worked out from the plan and the property's result |
 | Ignore a `.vclo` cache written by a different build of Vehicle | With a `.vclo` from another build (here, one in the Vehicle checkout's `examples/`), the server returns fewer semantic tokens, e.g. none for `Image` in `validImage : Image -> Bool`, and keeps using that cache | None; deleting the `.vclo` fixes it |
+| `list_entities` taking networks, datasets and parameters, as the `list` command does | A property's sub-properties before it is verified, when its size depends on a resource (e.g. `robust : Vector Bool n`, with `n` the dataset's length) | `specification/listing.py` runs the `list` command itself through `vehicle_lang.session` and the private `_ast._decode`; `ResolvedProperties` asks again when the choices change |
 | A type error, not a crash, for a property declared `Tensor Bool` | Opening a specification with `property10 : Tensor Bool` (acasXu): `list_entities` raises `VehicleInternalError` ("Malformed type class operation: TypeClassOp TensorTypeTC", `Normalise/Force.hs:309`) | `SpecificationModel` announces the crash (`reading_crashed`) and the file opens with no declarations; `MainWindow` shows it in the unexpected-error popup |
 | The language server reporting a crash as a diagnostic | The editor's errors for a file Vehicle crashes on | The server publishes no diagnostics for it, so the crash comes from `list_entities` when the file is opened or saved |
 
@@ -226,7 +230,7 @@ Verification (`vehicle_gui/verification/`):
 - `VerificationResults` is the one model of what is known: a `PropertyResult` per property address (status, solver, limit, timing, witness, failure), sub-properties found as they start, and a `Status` per group combined from them. It keeps results between runs, and announces changes at most ten times a second. Each result keeps the `RunInputs` it was found with (a digest of the spec's text, and the chosen networks, datasets and parameters); `CurrentInputs` follows the editor and the choices, and results found with other inputs bring up the out-of-date banner.
 - `VerifyLauncher` checks a run can start (saved, type-checks, resources chosen, a solver) and starts it for some or all properties. `SettingsPopover` edits the verify settings; `project/solvers.py` finds solvers on the PATH.
 - `ResultsStore` keeps results in the spec's project (`result_codec` writes them as JSON, witnesses and query answers as exact fractions) and restores them on reopening; `last_counts` gives the start screen and switcher their summaries (`LastResults`). `ResultMarkers` marks each property's result in the editor's margin (`specification/LineMarker`), and clicking a mark opens the property on the Verify page. The status bar says how many properties are checked.
-- `VerifyPage` = `PropertyList` (summary bar, filters, tree over `PropertyListModel` and `PropertyFilter`, painted by `PropertyRowDelegate`) + `PropertyPanel` (`OutOfDateBanner`, `PropertyHeader`, and `PropertyBody`: the Result and Details tabs over `result/ResultView`, with a card per status and `GroupCard` with its `SubPropertyGrid`, or `details/DetailsView`).
+- `VerifyPage` = `PropertyList` (`RunButtons`, `ProgressSummary`, `FilterTiles`, tree over `PropertyListModel` and `PropertyFilter`, painted by `PropertyRowDelegate`) + `PropertyPanel` (`OutOfDateBanner`, `PropertyHeader`, and `PropertyBody`: the Result and Details tabs over `result/ResultView`, with a card per status and `GroupCard` with its `SubPropertyGrid`, or `details/DetailsView`).
 - The old `VerificationModel`, `VerificationView`, `ActivePropertiesWidget`, `QueryDisplayWidget`, `VerificationWorkflow`, `blocks`, `utils/graph` and their components are gone.
 - `details/` is the Details tab (see step 8).
 

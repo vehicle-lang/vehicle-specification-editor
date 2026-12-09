@@ -35,12 +35,11 @@ class QueryPanel(QFrame):
     result_requested = pyqtSignal()  # Show the counter-example in the Result tab.
 
     QUERY_TAB, ANSWER_TAB = 0, 1
-    WIDTH = 400
+    WIDTH = 400  # At first; the divider beside it can be dragged.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("QueryPanel")
-        self.setFixedWidth(self.WIDTH)
         self._title = QLabel()
         self._title.setObjectName("QueryPanelTitle")
         self._pill = QLabel()

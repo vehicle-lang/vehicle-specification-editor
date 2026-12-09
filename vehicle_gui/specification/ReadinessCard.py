@@ -84,7 +84,7 @@ class ReadinessCard(Card):
         ready = to_do == 0
         self.title.setText("Ready to verify" if ready else "Not ready to verify")
         self.set_subtitle("" if ready else f"{to_do} thing{'s' if to_do > 1 else ''} to do first, marked below.")
-        colour = Colors.ACCENT_TEXT if ready else Colors.ERROR_TEXT
+        colour = Colors.HOLDS if ready else Colors.ERROR_TEXT
         self._badge.setPixmap(pixmap("check" if ready else "alert", 16, colour, stroke_width=2.6))
         set_style_property(self._badge, "ready", ready)
 
@@ -92,26 +92,28 @@ class ReadinessCard(Card):
 class _CheckRow:
     """The widgets for one check, in a row of the checklist's grid."""
 
+    MARK_SIZE = 12
+
     def __init__(self, grid: QGridLayout, row: int, parent: QWidget):
-        self._dot = QLabel(parent)
-        self._dot.setObjectName("CheckDot")
-        self._dot.setFixedSize(8, 8)
+        self._mark = QLabel(parent)
+        self._mark.setFixedSize(self.MARK_SIZE, self.MARK_SIZE)
         self._label = QLabel(parent)
         self._label.setObjectName("CheckLabel")
         self._value = QLabel(parent)
         self._value.setObjectName("CheckValue")
         self._value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        grid.addWidget(self._dot, row, 0, Qt.AlignmentFlag.AlignVCenter)
+        grid.addWidget(self._mark, row, 0, Qt.AlignmentFlag.AlignVCenter)
         grid.addWidget(self._label, row, 1)
         grid.addWidget(self._value, row, 2)
 
     def show_check(self, check: Check) -> None:
         self._label.setText(check.label)
         self._value.setText(check.value)
-        for widget in (self._dot, self._value):
-            set_style_property(widget, "ok", check.ok)
+        mark, colour = ("check", Colors.HOLDS) if check.ok else ("cross", Colors.ERROR_MARKER)
+        self._mark.setPixmap(pixmap(mark, self.MARK_SIZE, colour, stroke_width=3))
+        set_style_property(self._value, "ok", check.ok)
         self.set_visible(True)
 
     def set_visible(self, visible: bool) -> None:
-        for widget in (self._dot, self._label, self._value):
+        for widget in (self._mark, self._label, self._value):
             widget.setVisible(visible)

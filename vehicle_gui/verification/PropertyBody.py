@@ -23,7 +23,7 @@ class PropertyBody(QFrame):
         self._tabs.setExpanding(False)
         self._tabs.setUsesScrollButtons(False)
         self._tabs.addTab("Result")
-        self._tabs.addTab("Details")
+        self._tabs.addTab("Verification details")
         self._tabs.setTabToolTip(self.DETAILS_TAB, self._DETAILS_HINT)
         tab_row = QFrame()
         tab_row.setObjectName("PropertyTabRow")

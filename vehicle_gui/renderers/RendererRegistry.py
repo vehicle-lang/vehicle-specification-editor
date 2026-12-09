@@ -3,11 +3,25 @@ import inspect
 import sys
 from pathlib import Path
 
+from typing import Optional
+
+from vehicle_gui.renderers.AcasXuRenderer import AcasXuRenderer
 from vehicle_gui.renderers.GrayscaleImageRenderer import GrayscaleImageRenderer
+from vehicle_gui.renderers.LogitsRenderer import LogitsRenderer
+from vehicle_gui.renderers.ProbabilityRenderer import ProbabilityRenderer
+from vehicle_gui.renderers.RendererOption import RendererOption
+from vehicle_gui.renderers.RGBImageRenderer import RGBImageRenderer
 from vehicle_gui.renderers.TextRenderer import TextRenderer
 from vehicle_gui.renderers.VariableRenderer import VariableRenderer
 
-_BUILT_IN: list[type[VariableRenderer]] = [TextRenderer, GrayscaleImageRenderer]
+_BUILT_IN: list[type[VariableRenderer]] = [
+    TextRenderer,
+    GrayscaleImageRenderer,
+    RGBImageRenderer,
+    LogitsRenderer,
+    ProbabilityRenderer,
+    AcasXuRenderer,
+]
 
 
 class RendererRegistry:
@@ -29,9 +43,13 @@ class RendererRegistry:
     def names(self) -> list[str]:
         return list(self._renderers)
 
+    def options_for(self, type_text: str) -> list[RendererOption]:
+        """Every renderer, each with why it can't draw values of the type if it can't."""
+        return [RendererOption(name, _unsupported(renderer, type_text)) for name, renderer in self._renderers.items()]
+
     def names_for(self, type_text: str) -> list[str]:
         """The renderers that can draw values of the type."""
-        return [name for name, renderer in self._renderers.items() if _supports(renderer, type_text)]
+        return [option.name for option in self.options_for(type_text) if option.available]
 
     def create(self, name: str) -> VariableRenderer:
         """A new instance of the named renderer, or of the text renderer if there isn't one."""
@@ -55,8 +73,9 @@ class RendererRegistry:
             self.load_errors.append(message)
 
 
-def _supports(renderer: type[VariableRenderer], type_text: str) -> bool:
+def _unsupported(renderer: type[VariableRenderer], type_text: str) -> Optional[str]:
+    """Why the renderer can't draw values of the type, or None if it can."""
     try:
-        return renderer.supports_variable_type(type_text) is None
-    except Exception:
-        return False
+        return renderer.supports_variable_type(type_text)
+    except Exception as error:
+        return f"Couldn't tell whether it can draw this type: {error}"

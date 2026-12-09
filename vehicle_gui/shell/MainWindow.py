@@ -20,6 +20,7 @@ from vehicle_gui.specification.SpecFiles import SpecFiles
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecificationView import SpecificationView
 from vehicle_gui.specification.ServerDocument import ServerDocument
+from vehicle_gui.specification.ResolvedProperties import ResolvedProperties
 from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.error_handling import show_failure
 from vehicle_gui.verification.CurrentInputs import CurrentInputs
@@ -50,6 +51,7 @@ class MainWindow(QMainWindow):
         self._model = SpecificationModel()
         self._renderers = RendererRegistry(RENDERERS_DIR)
         self.resources = SpecResources(self._model, self._renderers, self)
+        self._properties = ResolvedProperties(self._model, self.resources, self)
         self.spec_view = SpecificationView(self._model, self.resources)
         self._results = VerificationResults(self)
         self._store = ResultsStore(self._results, self)
@@ -156,6 +158,7 @@ class MainWindow(QMainWindow):
         self._model.signals.specification_path_changed.connect(self._on_spec_path_changed)
         self._model.signals.errors_changed.connect(self._on_errors_changed)
         self._model.signals.summary_changed.connect(self._on_summary_changed)
+        self._properties.changed.connect(self._on_properties_changed)
         # Queued, so that the file has finished opening behind the popup.
         self._model.signals.reading_crashed.connect(self._on_reading_crashed, Qt.ConnectionType.QueuedConnection)
         self.files.document.modificationChanged.connect(lambda _modified: self._show_document_state())
@@ -206,9 +209,11 @@ class MainWindow(QMainWindow):
         self._show_document_state()
 
     def _on_summary_changed(self, summary) -> None:
-        if summary is not None:
-            self._results.set_properties(summary.properties)
         self._verify_page.show_specification(self._model.get_specification_path(), summary)
+
+    def _on_properties_changed(self, properties: list) -> None:
+        if self._model.summary is not None:
+            self._results.set_properties(properties)
 
     def _edit_settings_from_sidebar(self) -> None:
         # They open under Verify all, which is on the Verify page.

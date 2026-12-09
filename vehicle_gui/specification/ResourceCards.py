@@ -7,15 +7,17 @@ from the user. Each card is built for the declarations of one type-check, and
 from pathlib import Path
 from typing import Callable, Optional
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QComboBox, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QVBoxLayout, QWidget
 from vehicle_lang.list import DatasetSummary, NetworkSummary, ParameterSummary, TypeSummary
 
 from vehicle_gui.components.Card import Card
 from vehicle_gui.components.DeclarationHeading import DeclarationHeading
+from vehicle_gui.specification import resource_help
 from vehicle_gui.specification.FileField import FileField
 from vehicle_gui.specification.ParameterField import ParameterField
+from vehicle_gui.specification.RendererField import RendererField
 from vehicle_gui.specification.SpecResources import SpecResources
+from vehicle_gui.theme.stylesheet import CODE_FONT_SIZE
 
 
 class FilesCard(Card):
@@ -24,17 +26,19 @@ class FilesCard(Card):
     def __init__(
         self,
         title: str,
+        help_text: str,
         declarations: list[NetworkSummary] | list[DatasetSummary],
         file_filter: str,
         chosen: Callable[[str], Optional[Path]],
         choose: Callable[[str, Optional[Path]], None],
+        folder: Callable[[], Optional[Path]],
     ):
-        super().__init__(title)
+        super().__init__(title, help_text=help_text)
         self.body.setSpacing(_DECLARATION_SPACING)
         self._chosen = chosen
         self._fields: dict[str, FileField] = {}
         for declaration in declarations:
-            field = FileField(f"Choose a file for {declaration.name}", file_filter)
+            field = FileField(f"Choose a file for {declaration.name}", file_filter, folder)
             field.file_chosen.connect(lambda path, name=declaration.name: choose(name, path))
             field.cleared.connect(lambda name=declaration.name: choose(name, None))
             self.body.addLayout(_declaration(declaration.name, declaration.typeText, field))
@@ -47,7 +51,7 @@ class FilesCard(Card):
 
 class ParametersCard(Card):
     def __init__(self, resources: SpecResources, parameters: list[ParameterSummary]):
-        super().__init__("Parameters")
+        super().__init__("Parameters", help_text=resource_help.PARAMETERS)
         self.body.setSpacing(_DECLARATION_SPACING)
         self._resources = resources
         self._fields: dict[str, ParameterField] = {}
@@ -64,24 +68,22 @@ class ParametersCard(Card):
 
 
 class RenderersCard(Card):
-    """The renderer for each type, which draws its values in results."""
+    """The renderer for each type, which draws its values in results, out of every renderer there is."""
 
     def __init__(self, resources: SpecResources, types: list[TypeSummary]):
-        super().__init__("Renderers", hint="How values are drawn in results")
+        super().__init__("Renderers", hint="How values are drawn in results", help_text=resource_help.RENDERERS)
         self.body.setSpacing(_DECLARATION_SPACING)
         self._resources = resources
-        self._combos: dict[str, tuple[TypeSummary, QComboBox]] = {}
+        self._fields: dict[str, tuple[TypeSummary, RendererField]] = {}
         for type_ in types:
-            combo = QComboBox()
-            combo.setCursor(Qt.CursorShape.PointingHandCursor)
-            combo.addItems(resources.renderers_for(type_.typeText))
-            combo.textActivated.connect(lambda text, name=type_.name: resources.set_renderer(name, text))
-            self.body.addLayout(_declaration(type_.name, type_.typeText, combo))
-            self._combos[type_.name] = (type_, combo)
+            field = RendererField(resources.renderer_options(type_.typeText))
+            field.renderer_chosen.connect(lambda text, name=type_.name: resources.set_renderer(name, text))
+            self.body.addLayout(_declaration(type_.name, type_.typeText, field))
+            self._fields[type_.name] = (type_, field)
 
     def refresh(self) -> None:
-        for name, (type_, combo) in self._combos.items():
-            combo.setCurrentText(self._resources.renderer(name, type_.typeText))
+        for name, (type_, field) in self._fields.items():
+            field.set_current(self._resources.renderer(name, type_.typeText))
 
 
 # The space between one declaration and the next.
@@ -92,6 +94,6 @@ def _declaration(name: str, type_text: str, field: QWidget) -> QVBoxLayout:
     """A declaration's heading, with the field for it underneath."""
     column = QVBoxLayout()
     column.setSpacing(8)
-    column.addWidget(DeclarationHeading(name, type_text))
+    column.addWidget(DeclarationHeading(name, type_text, spread=True, font_size=CODE_FONT_SIZE))
     column.addWidget(field)
     return column

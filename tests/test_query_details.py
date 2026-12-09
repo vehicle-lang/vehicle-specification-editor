@@ -78,7 +78,7 @@ def test_conjunctions_keep_their_structure_and_query_numbers() -> None:
 
 def test_many_queries_under_one_operator_share_a_block() -> None:
     tree = Operator("NOT", (Operator("OR", tuple(QueryLeaf(i) for i in range(1, 41))),))
-    blocks = [box for box in lay_out(tree, lambda ids: 0).all() if isinstance(box.content, QueryBlock)]
+    blocks = [box for box in lay_out(tree, lambda ids: (100, 100)).all() if isinstance(box.content, QueryBlock)]
     assert len(blocks) == 1 and blocks[0].content.query_ids == tuple(range(1, 41))
 
 

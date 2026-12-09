@@ -61,5 +61,7 @@ class Colors:
     ERROR_BACKGROUND = "#FEECEB"
     ERROR_BORDER = "#EFA49D"
     ERROR_HOVER = "#FCDAD6"
+    # Marks an error in the editor, or a check not yet passed.
+    ERROR_MARKER = "#D92D20"
     # A field that still needs filling in.
     MISSING_BACKGROUND = "#FEF7F6"
