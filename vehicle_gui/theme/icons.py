@@ -11,6 +11,9 @@ from vehicle_gui.theme.Colors import Colors
 
 _PATHS = {
     "chevron-down": '<path d="M6 9.5l6 6 6-6"/>',
+    "chevron-right": '<path d="M9.5 6l6 6-6 6"/>',
+    "warning": '<path d="M12 9v4M12 17h.01"/>'
+               '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     "alert": '<path d="M12 6.5v7"/><path d="M12 17.5v.01"/>',
     "document": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>'

@@ -6,7 +6,9 @@ property (e.g. `variant="primary"`). Change a property after the widget is
 shown with `set_style_property`, so that the style is re-applied.
 """
 
-from PyQt6.QtGui import QFont, QFontDatabase
+import html
+
+from PyQt6.QtGui import QFont, QFontDatabase, QFontInfo
 from PyQt6.QtWidgets import QApplication, QLayout, QWidget
 
 from vehicle_gui.theme.Colors import Colors as C
@@ -30,6 +32,21 @@ def mono_font(pixel_size: int | None = None, base: QFont | None = None) -> QFont
     if pixel_size is not None:
         font.setPixelSize(pixel_size)
     return font
+
+
+def link(href: str, text: str) -> str:
+    """Rich text for a link in a label, coloured like the theme's other links."""
+    return f'<a href="{html.escape(href)}" style="color: {C.ACCENT_TEXT}; text-decoration: none;">{html.escape(text)}</a>'
+
+
+def code(text: str) -> str:
+    """Rich text for a name from the specification within a sentence: fixed-width, on a tint."""
+    # The family Qt chose for `mono_font`: rich text doesn't fall back through a list as fonts do.
+    family = QFontInfo(mono_font()).family()
+    return (
+        f'<span style="font-family: \'{family}\'; color: {C.TEXT}; background-color: {C.UNDECIDED_BACKGROUND};">'
+        f"{html.escape(text)}</span>"
+    )
 
 
 def clear_layout(layout: QLayout) -> None:
@@ -304,6 +321,11 @@ QPushButton[variant="secondary"] {{
 QPushButton[variant="secondary"]:hover {{
     background: {C.HOVER};
 }}
+QPushButton[variant="primary"]:disabled, QPushButton[variant="secondary"]:disabled {{
+    border-color: {C.DIVIDER};
+    background: {C.FIELD};
+    color: {C.NOT_CHECKED};
+}}
 
 /* Start screen */
 #StartTitle {{
@@ -518,6 +540,240 @@ QComboBox QAbstractItemView {{
     border: none;
     border-bottom-left-radius: 10px;
     border-bottom-right-radius: 10px;
+}}
+
+/* Verify page: the property list */
+#PropertyList, #PropertyHeader, #ResultCard {{
+    background: {C.SURFACE};
+    border: 1px solid {C.BORDER};
+    border-radius: 10px;
+}}
+#PropertyListTop {{
+    border-bottom: 1px solid {C.DIVIDER};
+}}
+#PropertyListTitle {{
+    font-size: 14px;
+    font-weight: 600;
+}}
+#PropertyListSummary {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 12px;
+}}
+#SegmentedControl {{
+    background: {C.HOVER};
+    border-radius: 8px;
+}}
+#Segment {{
+    min-height: 24px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: {C.TEXT_SECONDARY};
+    font-size: 12px;
+}}
+#Segment:hover {{
+    color: {C.TEXT};
+}}
+#Segment:checked {{
+    background: {C.SURFACE};
+    border-color: {C.BORDER};
+    color: {C.TEXT};
+    font-weight: 600;
+}}
+#PropertyTree::branch, #PropertyTree::branch:selected, #PropertyTree::branch:hover {{
+    background: transparent;
+}}
+#PropertyTree {{
+    /* The row delegate draws selection; Qt would also fill the indentation beside a sub-property. */
+    selection-background-color: transparent;
+    show-decoration-selected: 0;
+    background: transparent;
+    border: none;
+    padding: 6px;
+    outline: none;
+}}
+
+/* Verify page: the chosen property */
+#PropertySubtitle {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 12.5px;
+}}
+#StatusPill {{
+    padding: 3px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: {C.UNDECIDED_TEXT};
+    background: {C.UNDECIDED_BACKGROUND};
+}}
+#StatusPill[status="HOLDS"] {{
+    color: {C.HOLDS_TEXT};
+    background: {C.HOLDS_BACKGROUND};
+}}
+#StatusPill[status="FAILS"] {{
+    color: {C.FAILS_TEXT};
+    background: {C.FAILS_BACKGROUND};
+}}
+#StatusPill[status="VERIFYING"], #StatusPill[status="QUEUED"] {{
+    color: {C.ACCENT_TEXT};
+    background: {C.ACCENT_SOFT};
+}}
+#PropertySourceRow {{
+    background: {C.FIELD};
+    border: 1px solid {C.DIVIDER};
+    border-radius: 8px;
+}}
+#PropertySource {{
+    color: {C.TEXT_TERTIARY};
+}}
+#PropertyTabRow {{
+    border-top: 1px solid {C.DIVIDER};
+}}
+#PropertyTabs::tab {{
+    min-height: 34px;
+    padding: 0 14px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: {C.TEXT_SECONDARY};
+    font-size: 13px;
+}}
+#PropertyTabs::tab:selected {{
+    border-bottom-color: {C.ACCENT};
+    color: {C.TEXT};
+    font-weight: 600;
+}}
+#PropertyTabs::tab:disabled {{
+    color: {C.NOT_CHECKED};
+}}
+#OutOfDateBanner {{
+    background: {C.WARNING_BACKGROUND};
+    border: 1px solid {C.WARNING_BORDER};
+    border-radius: 8px;
+}}
+#OutOfDateText {{
+    color: {C.WARNING_TEXT};
+    font-size: 12.5px;
+}}
+
+/* Verify page: results */
+#ResultCardTitleBar {{
+    border-bottom: 1px solid {C.DIVIDER};
+}}
+#ResultCardTitle {{
+    font-size: 13px;
+    font-weight: 600;
+}}
+#ResultCardCount {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 12px;
+}}
+#ResultHeading {{
+    font-size: 16px;
+    font-weight: 600;
+}}
+#ResultText {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 13px;
+}}
+#RunningProgress {{
+    max-height: 6px;
+    min-width: 220px;
+    border: none;
+    border-radius: 3px;
+    background: {C.RUNNING_TRACK};
+}}
+#RunningProgress::chunk {{
+    border-radius: 3px;
+    background: {C.ACCENT};
+}}
+#FailureDetails {{
+    background: {C.FIELD};
+    border: 1px solid {C.DIVIDER};
+    border-radius: 8px;
+    color: {C.TEXT_TERTIARY};
+}}
+#CounterExampleList {{
+    border-right: 1px solid {C.DIVIDER};
+}}
+#CounterExampleHeading, #GroupSectionHeading {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 11px;
+    font-weight: 600;
+}}
+#CounterExampleEntry {{
+    border: 1px solid transparent;
+    border-radius: 8px;
+}}
+#CounterExampleEntry[selected="true"] {{
+    background: {C.SELECTED_BACKGROUND};
+    border-color: {C.SELECTED_BORDER};
+}}
+#CounterExampleEntryTitle {{
+    font-size: 12.5px;
+    font-weight: 600;
+}}
+#CounterExampleEntrySource {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 11.5px;
+}}
+#VariableBox {{
+    border: 1px solid {C.BORDER};
+    border-radius: 8px;
+    background: {C.SURFACE};
+}}
+#VariableBoxHeader {{
+    background: {C.FIELD};
+    border-bottom: 1px solid {C.DIVIDER};
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+}}
+#VariableValues {{
+    color: {C.TEXT};
+    background: transparent;
+    border: none;
+}}
+#RendererButton {{
+    min-height: 24px;
+    padding: 0 8px;
+    border: 1px solid {C.FIELD_BORDER};
+    border-radius: 6px;
+    background: {C.SURFACE};
+    color: {C.ACCENT_TEXT};
+    font-size: 12px;
+    font-weight: 600;
+}}
+#RendererButton:hover {{
+    border-color: {C.ACCENT_BORDER};
+    background: {C.ACCENT_SOFT};
+}}
+#RendererButton:disabled {{
+    border-color: transparent;
+    background: transparent;
+    color: {C.TEXT_SECONDARY};
+    font-weight: 400;
+}}
+#RendererButton::menu-indicator {{
+    image: none;
+    width: 0;
+}}
+#CounterExampleScroll, #CounterExampleDetail {{
+    background: transparent;
+    border: none;
+}}
+#GroupScroll, #GroupContent {{
+    background: transparent;
+    border: none;
+}}
+#GroupLegend {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 12px;
+}}
+#GroupUndecided {{
+    background: {C.FIELD};
+    border: 1px solid {C.DIVIDER};
+    border-radius: 8px;
 }}
 
 /* Scroll bars: a thin rounded handle on no track, like the rest of the theme */

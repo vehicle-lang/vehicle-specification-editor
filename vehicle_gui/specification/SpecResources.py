@@ -8,7 +8,7 @@ from vehicle_gui.project.ResourceChoices import ParameterValue, ResourceChoices
 from vehicle_gui.project.SpecProject import SpecProject
 from vehicle_gui.specification.ResourceInputsModel import ResourceInputsModel
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
-from vehicle_gui.VariableRenders import VariableRenderer, load_renderer_classes
+from vehicle_gui.renderers.RendererRegistry import RendererRegistry
 
 
 class SpecResources(QObject):
@@ -22,13 +22,13 @@ class SpecResources(QObject):
     changed = pyqtSignal()
     """The declarations, or the choices for them, changed."""
 
-    def __init__(self, model: SpecificationModel, parent: QObject | None = None):
+    def __init__(self, model: SpecificationModel, renderers: RendererRegistry, parent: QObject | None = None):
         super().__init__(parent)
         self._model = model
         self._project: Optional[SpecProject] = None
         self._summary: Optional[SpecificationSummary] = None
         self._choices = ResourceChoices()
-        self._renderers = {renderer.name(): renderer for renderer in load_renderer_classes()}
+        self._renderers = renderers
 
         model.signals.specification_path_changed.connect(self._on_path_changed)
         model.signals.summary_changed.connect(self._on_summary_changed)
@@ -42,7 +42,7 @@ class SpecResources(QObject):
 
     def renderers_for(self, type_text: str) -> list[str]:
         """The names of the renderers that can draw values of the type."""
-        return [name for name, renderer in self._renderers.items() if renderer.supports_variable_type(type_text) is None]
+        return self._renderers.names_for(type_text)
 
     # The choices
 
@@ -104,17 +104,8 @@ class SpecResources(QObject):
             parameters={
                 p.name: self.parameter(p.name) for p in summary.parameters if self.parameter(p.name) is not None
             },
-            types=self._renderer_classes(summary),
             properties=sorted(summary.properties, key=lambda p: p.provenance.lineno),
         )
-
-    def _renderer_classes(self, summary: SpecificationSummary) -> dict[str, type[VariableRenderer]]:
-        result = {}
-        for type_ in summary.types:
-            name = self.renderer(type_.name, type_.typeText)
-            if name in self._renderers:
-                result[type_.name] = self._renderers[name]
-        return result
 
     # Following the specification
 

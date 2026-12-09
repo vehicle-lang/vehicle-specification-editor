@@ -169,8 +169,8 @@ Holds and fails use blue and orange (not green and red), and they differ in ligh
 
 | Need | Why | Status |
 |---|---|---|
-| Witness variables carry their **type name** | To pick the renderer chosen for that type | Being added in `vehicle_lang` |
-| Witness values as numpy arrays | Renderers take `np.ndarray`; `DenseTensor` holds exact `Fraction`s | Convert in the GUI |
+| Witness variables carry their **type name** | To pick the renderer chosen for that type | Being added in `vehicle_lang`; until then `verification/witness_types.py` guesses it from the specification's text |
+| Witness values as numpy arrays | Renderers take `np.ndarray`; `DenseTensor` holds exact `Fraction`s | Convert in the GUI (`renderers/values.py`) |
 | **Per-property verifiability** and reason | "Search only" tag, disabled Verify with reason, readiness line | Discovered at compile time; compile each property separately so one non-linear property doesn't fail the whole spec. Compilation is assumed quick. |
 | Plan structure for the tree | Query tree before and during a run | Read the proof cache (`*.vcl-plan`) with the new bindings |
 | Search API: events, per-leaf search file, solver answer, live **score** events | Search screens | Not yet designed |
@@ -198,6 +198,11 @@ Things that would let the GUI do better, or stop it re-implementing Vehicle's kn
 | Build the Python binding's Haskell runtime with `-threaded` | Without it, `vehicle lsp` run from the Python package deadlocks if it checks the same file twice at once (e.g. a semantic-tokens request while a `didChange` is being checked): one check holds the lock on the file's `.vclo` (`withLockedFile`), the other blocks on it in `flock`, and the single-threaded runtime can't run the first to release it. The native executable is built with `-threaded` | `ServerDocument` sends the server one thing at a time |
 | Keep the language server's checking going after an exception | If checking a file throws (e.g. it can't write the `.vclo` because the folder doesn't exist), the server's job thread dies and it never publishes diagnostics again, without saying so | Untitled specifications are checked in a temporary folder that exists |
 | All of a file's errors in the language server's diagnostics, with the problem and the fix as separate fields (e.g. in `Diagnostic.data`) | The server publishes only the first error, as one printed message | `language_server/errors.py` splits the printed message at `Fix:` |
+| Verify chosen sub-properties (e.g. `robust[3]`), not only whole properties | Re-verify on a sub-property, and re-verifying only a group's undecided sub-properties with a longer limit | `verify_async` takes property names, so these re-verify the whole property, and the button says so ("Re-verify robust") |
+| The number of queries in a property (or a sub-property) when it starts | A progress bar showing the fraction of queries done | The Verifying card's progress bar is indeterminate |
+| Timestamps on progress events | Times in the list and the header that are the solver's, not when the GUI heard about it | The GUI times properties itself, from `PropertyStart` to `PropertyFinish` |
+| `PropertySummary.dimensions` for every multi-property | The sub-property grid and counts before the run reaches them | For properties like mnist's `robust` (`dimensions` is `None`) sub-properties appear as they start |
+| Whether a property is `forall` or `exists` at the top, in `PropertySummary` | The Holds card shows "no counter-example exists" for one and the witness for the other; the Fails card likewise | Decided from whether `PropertyFinish` carries a witness |
 | Ignore a `.vclo` cache written by a different build of Vehicle | With a `.vclo` from another build (here, one in the Vehicle checkout's `examples/`), the server returns fewer semantic tokens, e.g. none for `Image` in `validImage : Image -> Bool`, and keeps using that cache | None; deleting the `.vclo` fixes it |
 
 ## 7. Implementation notes
@@ -210,13 +215,13 @@ Things that would let the GUI do better, or stop it re-implementing Vehicle's kn
 
 ## 8. Current state of the code
 
-Committed on branch `update-vehicle`:
+Verification (`vehicle_gui/verification/`):
 
-- `VerificationModel` runs `verify_async` on its own asyncio loop in a `VerificationThread` (`QThread`); events reach the GUI thread through queued signals. `run_verification` returns immediately and refuses a second concurrent run; `stop_verification` cancels; `wait_for_stop` runs on application quit.
-- `QueryError` events are handled (`queryError` signal; property marked undecided).
-- `ActivePropertiesWidget`: Verify buttons disabled during a run; undecided properties show `?` with the error as tooltip; rows still running when a run ends become `?`.
-- `VerificationView`: Stop button wired; failures shown as dialogs.
-- Removed an import of `decode_progress_event`, which no longer exists in `vehicle_lang` and stopped the app starting.
+- `VerificationRunner` runs `verify_async` on its own asyncio loop in a `VerificationThread` (`QThread`); events reach the GUI thread through queued signals. It refuses a second concurrent run; `stop` cancels; `wait_for_stop` runs on quitting and on opening another spec.
+- `VerificationResults` is the one model of what is known: a `PropertyResult` per property address (status, solver, limit, timing, witness, failure), sub-properties found as they start, and a `Status` per group combined from them. It keeps results between runs, marks them out of date when the properties change, and announces changes at most ten times a second.
+- `VerifyLauncher` checks a run can start (saved, type-checks, resources chosen, a solver) and starts it for some or all properties.
+- `VerifyPage` = `PropertyList` (summary bar, filters, tree over `PropertyListModel` and `PropertyFilter`, painted by `PropertyRowDelegate`) + `PropertyPanel` (`OutOfDateBanner`, `PropertyHeader`, and `result/ResultView` with a card per status, `GroupCard` with its `SubPropertyGrid`).
+- The old `VerificationModel`, `VerificationView`, `ActivePropertiesWidget`, `QueryDisplayWidget` and their components are gone. `VerificationWorkflow`, `blocks` and `utils/graph` remain for the Details tab (step 8).
 
 In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` restores the caller's `PYTHONPATH` before starting the solver. Without it, a solver written in Python (such as a pyenv-installed Marabou) loaded the GUI Python's standard library and crashed immediately, so every property showed `?`.
 
@@ -230,11 +235,22 @@ In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` 
    - `ServerDocument` asks the server one thing at a time (text, then wait for its errors, then ask for its colours, then any newer text), because the server deadlocks if it checks the same file twice at once (see 6.4).
    - An untitled specification is checked as `Untitled.vcl` in a temporary folder, because checking writes a `.vclo` cache beside the file.
    - Still to do, once the server supports them: hover, go-to-definition, completion, and declarations from the server instead of `list_entities` (see 6.4).
-6. Verify view: property list with summary, filters and groups; property header with Result | Details tabs; Result states.
-7. Counter-examples in the Result tab via witness types and renderers.
+6. ~~Verify view: property list with summary, filters and groups; property header with Result | Details tabs; Result states.~~ Done (see section 8). Notes:
+   - Results stay until the property is verified again; changed properties bring up the out-of-date banner rather than clearing them.
+   - Sub-properties can't be verified on their own yet, so every action verifies the whole property (see 6.4).
+   - The Verifying card's progress bar is indeterminate, because the number of queries isn't known in advance (see 6.4).
+   - Details is disabled ("Not available yet") until step 8; Search buttons are left out until step 10.
+   - Still to do: results restored from the cache on reopening; "N of M properties checked" in the status bar.
+7. ~~Counter-examples in the Result tab via witness types and renderers.~~ Done, with a stop-gap for the types. Notes:
+   - `vehicle_gui/renderers/`: the `VariableRenderer` interface (unchanged, still `from vehicle_gui import VariableRenderer`), the Text and Grayscale Image renderers, and `RendererRegistry`, which loads the user's renderers from `~/.vehicle/GUI/renderers/`. A file that fails to load is skipped and reported in the status bar, rather than stopping the application.
+   - `WitnessRendering` decides how each variable is drawn: its type from `WitnessTypes`, and the renderer chosen for that type on the Spec page. Each variable's box names its type and renderer; choosing another renderer there changes it for the type everywhere, and redraws without verifying again.
+   - Stop-gap: `WitnessTypes` guesses a variable's type synonym from the specification's text: a type written where it is quantified, else the first argument of a function it is passed to, else the only type of the value's shape. A variable whose type can't be told is shown as text. Remove it once witnesses carry their types (see 6.4).
+   - Copy values and Save as… (JSON) for counter-examples, and for the witness of an `exists` property that holds.
+   - Still to do: records are shown as text; the "Search for more" card waits for Search (step 10).
 8. Details tab: tree from the plan, live updates, Query and Solver answer tabs; group blocks for many queries.
 9. Per-property verifiability ("Search only").
 10. Search, once its API exists.
+11. Install the application icon on Linux. On Wayland, GNOME and KDE take a window's icon from its `.desktop` file, not from `QApplication.setWindowIcon`, so the dock shows a generic icon. Add a script that writes `vehicle-gui.desktop` (matching `setDesktopFileName("vehicle-gui")` in `__main__.py`) to `~/.local/share/applications/` and the icon from `theme/app_icon.py`, as PNGs, to `~/.local/share/icons/hicolor/<size>/apps/`.
 
 ## 10. Open questions
 

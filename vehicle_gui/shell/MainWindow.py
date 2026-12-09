@@ -6,6 +6,8 @@ from PyQt6.QtWidgets import QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayou
 
 from vehicle_gui.language_server.LanguageClient import LanguageClient
 from vehicle_gui.project.RecentSpecs import RecentSpecs
+from vehicle_gui.renderers.RendererRegistry import RendererRegistry
+from vehicle_gui.settings import RENDERERS_DIR
 from vehicle_gui.project.VerifySettings import VerifySettings
 from vehicle_gui.shell.Sidebar import Page, Sidebar
 from vehicle_gui.shell.SpecSwitcher import SpecSwitcher
@@ -17,7 +19,11 @@ from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecificationView import SpecificationView
 from vehicle_gui.specification.ServerDocument import ServerDocument
 from vehicle_gui.specification.SpecResources import SpecResources
+from vehicle_gui.error_handling import show_failure
+from vehicle_gui.verification.VerificationResults import VerificationResults
+from vehicle_gui.verification.VerificationRunner import VerificationRunner
 from vehicle_gui.verification.VerifyLauncher import VerifyLauncher
+from vehicle_gui.verification.WitnessRendering import WitnessRendering
 from vehicle_gui.verification.VerifyPage import VerifyPage
 
 
@@ -35,14 +41,17 @@ class MainWindow(QMainWindow):
 
         self._recent = recent or RecentSpecs()
         self._model = SpecificationModel()
-        self.resources = SpecResources(self._model, self)
+        self._renderers = RendererRegistry(RENDERERS_DIR)
+        self.resources = SpecResources(self._model, self._renderers, self)
         self.spec_view = SpecificationView(self._model, self.resources)
-        self._verify_page = VerifyPage()
+        self._results = VerificationResults(self)
+        self._runner = VerificationRunner(self)
+        self._verify_page = VerifyPage(self._results, WitnessRendering(self.resources, self._renderers, self))
         self.files = SpecFiles(self, self.spec_view.editor, self._model, self._recent)
         self._language_client = LanguageClient(parent=self)
         self._server_document = ServerDocument(self._language_client, self.files.document, self._model, self)
         self._launcher = VerifyLauncher(
-            self, self._model, self.files, self.resources, self._verify_page
+            self, self._model, self.files, self.resources, self._results, self._runner
         )
 
         self._file_actions = self._create_file_actions()
@@ -65,6 +74,8 @@ class MainWindow(QMainWindow):
         self._connect()
         self._show_start_screen()
         self._language_client.start()
+        if self._renderers.load_errors:
+            self._status.showMessage(self._renderers.load_errors[0])
 
     # Layout
 
@@ -112,11 +123,20 @@ class MainWindow(QMainWindow):
         self._sidebar.settings_clicked.connect(self._launcher.edit_settings)
         self._toolbar.verify.triggered.connect(self._launcher.verify_all)
         self._toolbar.verify.settings_requested.connect(self._launcher.edit_settings)
-        self._launcher.started.connect(lambda: self._show_page(Page.VERIFY))
+        self._launcher.started.connect(self._on_verification_started)
         self._launcher.settings_changed.connect(self._show_verify_settings)
+
+        self._verify_page.verify_requested.connect(self._launcher.verify)
+        self._verify_page.longer_limit_requested.connect(self._launcher.verify_with_longer_limit)
+        self._verify_page.stop_requested.connect(self._runner.stop)
+        self._verify_page.line_requested.connect(self._show_line)
+        self._runner.event_received.connect(self._results.handle_event)
+        self._runner.failed.connect(lambda error: show_failure(error, title="Verification failed", parent=self))
+        self._runner.running_changed.connect(self._on_running_changed)
 
         self._model.signals.specification_path_changed.connect(self._on_spec_path_changed)
         self._model.signals.errors_changed.connect(self._on_errors_changed)
+        self._model.signals.summary_changed.connect(self._on_summary_changed)
         self.files.document.modificationChanged.connect(lambda _modified: self._show_document_state())
         self.spec_view.cursor_moved.connect(self._status.show_cursor)
         self._server_document.tokens_changed.connect(self.spec_view.editor.show_tokens)
@@ -140,16 +160,38 @@ class MainWindow(QMainWindow):
 
     def _on_spec_path_changed(self, path: Optional[Path]) -> None:
         # Results and settings belong to a specification.
-        self._verify_page.clear()
+        self._runner.wait_for_stop()
+        self._results.clear()
         self._switcher.set_current_spec(path)
         self.setWindowTitle(f"{path.name} – Vehicle" if path else "Vehicle")
         self._show_verify_settings(self._launcher.settings())
         self._show_document_state()
 
+    def _on_summary_changed(self, summary) -> None:
+        if summary is not None:
+            self._results.set_properties(summary.properties)
+        self._verify_page.show_specification(self._model.get_specification_path(), summary)
+
+    def _on_verification_started(self, _all: bool) -> None:
+        self._show_page(Page.VERIFY)
+
+    def _on_running_changed(self, running: bool) -> None:
+        if not running:
+            self._results.stop()
+        self._verify_page.set_running(running)
+        self._update_verify_action()
+
+    def _show_line(self, line: int) -> None:
+        self._show_page(Page.SPEC)
+        self.spec_view.editor.show_line(line)
+
+    def _update_verify_action(self) -> None:
+        self._toolbar.verify.setEnabled(self._error_count() == 0 and not self._runner.running)
+
     def _on_errors_changed(self, _errors: list) -> None:
         self._show_document_state()
         has_errors = self._error_count() > 0
-        self._toolbar.verify.setEnabled(not has_errors)
+        self._update_verify_action()
         if has_errors:
             self._toolbar.verify.set_subtitle("Fix errors first")
         else:
@@ -171,6 +213,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.files.confirm_discard():
+            self._runner.wait_for_stop()
             self._language_client.stop()
             event.accept()
         else:

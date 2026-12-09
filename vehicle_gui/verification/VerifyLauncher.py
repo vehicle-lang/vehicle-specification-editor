@@ -3,23 +3,24 @@ from typing import Optional
 from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtWidgets import QWidget
 
-from vehicle_gui.project.VerifySettings import VerifySettings
 from vehicle_gui.error_handling import show_user_error
-from vehicle_gui.specification.SpecResources import SpecResources
+from vehicle_gui.project.VerifySettings import VerifySettings
 from vehicle_gui.specification.SpecFiles import SpecFiles
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
-from vehicle_gui.verification.VerifyPage import VerifyPage
+from vehicle_gui.specification.SpecResources import SpecResources
+from vehicle_gui.verification.VerificationResults import VerificationResults
+from vehicle_gui.verification.VerificationRunner import VerificationRunner
 from vehicle_gui.verification.VerifySettingsDialog import VerifySettingsDialog
 
 
 class VerifyLauncher(QObject):
     """
-    Starts verifying the open specification, checking first that it is
-    saved, type-checks, has its resources and has a solver to verify with.
-    Also edits the specification's verify settings.
+    Starts verifying the open specification's properties, checking first
+    that it is saved, type-checks, has its resources and has a solver to
+    verify with. Also edits the specification's verify settings.
     """
 
-    started = pyqtSignal()
+    started = pyqtSignal(bool)  # Whether every property is being verified.
     settings_changed = pyqtSignal(VerifySettings)
 
     def __init__(
@@ -28,14 +29,16 @@ class VerifyLauncher(QObject):
         model: SpecificationModel,
         files: SpecFiles,
         resources: SpecResources,
-        page: VerifyPage,
+        results: VerificationResults,
+        runner: VerificationRunner,
     ):
         super().__init__(window)
         self._window = window
         self._model = model
         self._files = files
         self._resources = resources
-        self._page = page
+        self._results = results
+        self._runner = runner
 
     def settings(self) -> VerifySettings:
         """The open specification's verify settings; the defaults if it hasn't been saved."""
@@ -43,7 +46,11 @@ class VerifyLauncher(QObject):
         return project.load_verify_settings() if project is not None else VerifySettings()
 
     def verify_all(self) -> None:
-        if not self._files.ensure_saved():
+        self.verify(None)
+
+    def verify(self, names: Optional[list[str]]) -> None:
+        """Verifies the named properties, or all of them if `names` is None."""
+        if self._runner.running or not self._files.ensure_saved():
             return
         if self._model.summary is None:
             return  # It doesn't type-check, which the toolbar already shows.
@@ -55,18 +62,35 @@ class VerifyLauncher(QObject):
                 parent=self._window,
             )
             return
-        resources = self._resources.snapshot()
         settings = self.settings()
         if settings.solver is None:
             settings = self._edit_settings(accept_text="Verify")
             if settings is None:
                 return
-        if self._page.verify_all(self._model.get_project(), resources, settings):
-            self.started.emit()
+        self._start(names, settings)
+
+    def verify_with_longer_limit(self, names: Optional[list[str]]) -> None:
+        """Lets the time limit be changed, then verifies the properties again."""
+        if self._runner.running or not self._files.ensure_saved():
+            return
+        if self._edit_settings(accept_text="Re-verify") is not None:
+            self.verify(names)
 
     def edit_settings(self) -> None:
         if self._files.ensure_saved():
             self._edit_settings(accept_text="Save")
+
+    def _start(self, names: Optional[list[str]], settings: VerifySettings) -> None:
+        project = self._model.get_project()
+        summary = self._model.summary
+        assert project is not None and summary is not None
+        all_names = [property.name for property in summary.properties]
+        chosen = all_names if names is None else names
+        self._results.mark_queued(chosen, settings)
+        if self._runner.run(project, self._resources.snapshot(), settings, chosen):
+            self.started.emit(set(chosen) == set(all_names))
+        else:
+            self._results.stop()
 
     def _edit_settings(self, accept_text: str) -> Optional[VerifySettings]:
         project = self._model.get_project()

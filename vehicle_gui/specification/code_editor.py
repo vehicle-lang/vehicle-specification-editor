@@ -23,7 +23,7 @@ class CodeEditor(QPlainTextEdit):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("CodeEditor")
-        self.setFont(mono_font(13))
+        self.setFont(mono_font(14))
         self.setFrameShape(QPlainTextEdit.Shape.NoFrame)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.setPlaceholderText("Write your Vehicle specification here…")
@@ -50,6 +50,13 @@ class CodeEditor(QPlainTextEdit):
         self.highlighter.set_errors(errors)
         self._update_line_highlights()
         self._gutter.update()
+
+    def show_line(self, line: int) -> None:
+        """Puts the cursor at the start of a line, counted from 1, and scrolls to it."""
+        block = self.document().findBlockByNumber(max(line - 1, 0))
+        self.setTextCursor(QTextCursor(block))
+        self.centerCursor()
+        self.setFocus()
 
     def show_error(self, error: VehicleUserError) -> None:
         """Selects the text the error is about, and scrolls to it."""

@@ -5,6 +5,7 @@ from vehicle_lang.list import SpecificationSummary, list_entities
 
 from vehicle_gui.project.SpecProject import SpecProject
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
+from vehicle_gui.renderers.RendererRegistry import RendererRegistry
 from vehicle_gui.specification.SpecResources import SpecResources
 
 # Copies of specifications from Vehicle's examples.
@@ -25,7 +26,7 @@ def _open(model: SpecificationModel, path: Path | None) -> None:
 
 def test_choices_are_kept_per_specification(projects: Path) -> None:
     model = SpecificationModel()
-    resources = SpecResources(model)
+    resources = SpecResources(model, RendererRegistry())
     acas = FIXTURES / "acasXu.vcl"
     wind = FIXTURES / "windController.vcl"
 
@@ -43,7 +44,7 @@ def test_choices_are_kept_per_specification(projects: Path) -> None:
 
 def test_a_new_specification_keeps_its_choices_when_first_saved(projects: Path) -> None:
     model = SpecificationModel()
-    resources = SpecResources(model)
+    resources = SpecResources(model, RendererRegistry())
     _open(model, None)
     resources.set_network("acasXu", Path("/n/acas.onnx"))
 
@@ -55,7 +56,7 @@ def test_a_new_specification_keeps_its_choices_when_first_saved(projects: Path) 
 
 def test_inferable_parameters_are_not_missing(projects: Path) -> None:
     model = SpecificationModel()
-    resources = SpecResources(model)
+    resources = SpecResources(model, RendererRegistry())
     _open(model, FIXTURES / "mnist-robustness.vcl")
     assert isinstance(resources.summary, SpecificationSummary)
     assert "n" not in resources.missing()
@@ -68,7 +69,7 @@ def test_inferable_parameters_are_not_missing(projects: Path) -> None:
 
 def test_renderers_default_to_one_that_can_draw_the_type(projects: Path) -> None:
     model = SpecificationModel()
-    resources = SpecResources(model)
+    resources = SpecResources(model, RendererRegistry())
     _open(model, FIXTURES / "mnist-robustness.vcl")
     assert resources.renderers_for("Tensor Real [28, 28]") == ["Text", "Grayscale Image"]
     assert resources.renderer("Image", "Tensor Real [28, 28]") == "Text"

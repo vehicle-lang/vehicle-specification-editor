@@ -3,6 +3,7 @@ import threading
 import traceback
 
 from PyQt6.QtWidgets import QApplication, QMessageBox, QWidget
+from vehicle_lang.error import VehicleError, VehicleInternalError
 
 
 ISSUES_URL = "https://github.com/vehicle-lang/vehicle-specification-editor/issues"
@@ -81,6 +82,18 @@ def show_unexpected_error(
         dialog.exec()
     finally:
         _error_dialog_open = False
+
+
+def show_failure(error: BaseException, *, title: str, parent: QWidget | None = None) -> None:
+    """
+    Shows why something Vehicle was doing failed: as the user's to fix if
+    Vehicle says so, otherwise as a bug to report.
+    """
+    if isinstance(error, VehicleError) and not isinstance(error, VehicleInternalError):
+        show_user_error(str(error), title=title, parent=parent)
+    else:
+        details = "".join(traceback.format_exception(error))
+        show_unexpected_error(f"{title}: {error}", title=title, details=details, parent=parent)
 
 
 def report_exception(
