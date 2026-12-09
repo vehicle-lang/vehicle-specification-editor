@@ -25,7 +25,7 @@ class TextRenderer(VariableRenderer):
     def __init__(self):
         self._text = QPlainTextEdit()
         self._text.setObjectName("VariableValues")
-        self._text.setFont(mono_font(13))
+        self._text.setFont(mono_font(14))
         self._text.setReadOnly(True)
         self._text.setFrameShape(QFrame.Shape.NoFrame)
         self._text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)

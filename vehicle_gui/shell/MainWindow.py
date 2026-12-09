@@ -4,7 +4,7 @@ from typing import Optional
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction, QCloseEvent, QKeySequence
-from PyQt6.QtWidgets import QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout, QWidget
 
 from vehicle_gui.language_server.LanguageClient import LanguageClient
 from vehicle_gui.project.RecentSpecs import RecentSpecs
@@ -120,7 +120,9 @@ class MainWindow(QMainWindow):
         open_ = action("Open…", QKeySequence.StandardKey.Open, lambda: self.files.open())
         save_as = action("Save as…", "Ctrl+Shift+S", self.files.save_as)
         action("Save", QKeySequence.StandardKey.Save, self.files.save)
-        return [new, open_, save_as]
+        close = action("Close", "Ctrl+W", self.files.close)
+        close.setToolTip("Back to the start screen")
+        return [new, open_, save_as, close]
 
     # Wiring
 
@@ -128,8 +130,10 @@ class MainWindow(QMainWindow):
         self._start.new_requested.connect(self.files.new)
         self._start.open_requested.connect(lambda: self.files.open())
         self._start.recent_spec_chosen.connect(self.files.open)
+        self._start.recent_spec_removal_requested.connect(self._remove_recent_spec)
         self._switcher.recent_spec_chosen.connect(self.files.open)
         self.files.spec_opened.connect(self._show_workspace)
+        self.files.spec_closed.connect(self._show_start_screen)
 
         self._sidebar.page_selected.connect(self._show_page)
         self._sidebar.settings_clicked.connect(self._edit_settings_from_sidebar)
@@ -165,6 +169,20 @@ class MainWindow(QMainWindow):
         self._start.show_recent(self._recent.paths(), self._last_results)
         self._screens.setCurrentWidget(self._start)
         self._status.show_no_specification()
+
+    def _remove_recent_spec(self, path: Path) -> None:
+        reply = QMessageBox.question(
+            self, "Remove specification",
+            f"Remove {path.name} from the list? Its saved settings and results are deleted too. "
+            "The file itself isn't changed.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        self._recent.remove(path)
+        SpecProject(path).delete()
+        self._show_start_screen()
 
     def _show_workspace(self) -> None:
         self._screens.setCurrentWidget(self._workspace)
@@ -231,13 +249,13 @@ class MainWindow(QMainWindow):
         has_errors = self._error_count() > 0
         self._update_verify_action()
         if has_errors:
-            self._run_buttons.verify.set_subtitle("Fix errors first")
+            self._run_buttons.verify.setToolTip("Fix the errors in the specification first.")
         else:
             self._show_verify_settings(self._launcher.settings())
 
     def _show_verify_settings(self, settings: VerifySettings) -> None:
         if self._error_count() == 0:
-            self._run_buttons.verify.set_subtitle(settings.summary())
+            self._run_buttons.verify.setToolTip(settings.summary())
 
     def _show_document_state(self) -> None:
         self._toolbar.document_state.show_state(

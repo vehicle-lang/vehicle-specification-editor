@@ -80,3 +80,12 @@ def test_resource_choices_round_trip_alongside_verify_settings(tmp_path: Path) -
 
     assert project.load_resource_choices() == choices
     assert project.load_verify_settings() == settings
+
+
+def test_deleting_a_project_leaves_the_spec_alone(tmp_path: Path) -> None:
+    spec = tmp_path / "spec.vcl"
+    spec.write_text("")
+    project = SpecProject(spec, root=tmp_path / "specs")
+    project.cache_dir.mkdir(parents=True, exist_ok=True)
+    project.delete()
+    assert not project.directory.exists() and spec.is_file()

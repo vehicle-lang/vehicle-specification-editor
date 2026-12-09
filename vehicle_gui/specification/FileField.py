@@ -47,6 +47,7 @@ class FileField(QFrame):
         self.show_file(None)
 
     def show_file(self, path: Optional[Path]) -> None:
+        self._path = path
         if path is None:
             self._name.setText("No file chosen")
             self._name.setToolTip("")
@@ -61,6 +62,14 @@ class FileField(QFrame):
             set_style_property(widget, "missing", path is None)
 
     def _choose(self) -> None:
-        chosen, _ = QFileDialog.getOpenFileName(self, self._dialog_title, "", self._file_filter)
+        chosen, _ = QFileDialog.getOpenFileName(self, self._dialog_title, self._start_at(), self._file_filter)
         if chosen:
             self.file_chosen.emit(Path(chosen))
+
+    def _start_at(self) -> str:
+        """The file chosen now, so the dialog opens in its folder with it selected; else the dialog's default."""
+        if self._path is None:
+            return ""
+        if self._path.is_file():
+            return str(self._path)
+        return str(self._path.parent) if self._path.parent.is_dir() else ""

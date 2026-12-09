@@ -40,7 +40,7 @@ class PropertyHeader(QFrame):
 
         self._source = ElidedLabel()
         self._source.setObjectName("PropertySource")
-        self._source.setFont(mono_font(12))
+        self._source.setFont(mono_font(13))
         self._line = QLabel()
         self._line.setObjectName("PropertyLine")
         self._line.linkActivated.connect(lambda line: self.line_requested.emit(int(line)))

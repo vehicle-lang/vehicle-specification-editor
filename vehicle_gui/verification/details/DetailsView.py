@@ -172,7 +172,7 @@ class _NodeNote(QFrame):
             )
         elif isinstance(node, Operator):
             self._title.setText(node.kind)
-            self._text.setText(meaning(node.kind))
+            self._text.setText(meaning(node))
         elif isinstance(node, Decided):
             self._title.setText("Decided while compiling")
             self._text.setText("Vehicle decided this property while compiling it, so the solver wasn't needed.")

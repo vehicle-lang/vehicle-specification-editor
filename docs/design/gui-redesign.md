@@ -38,7 +38,7 @@ These apply to all implementation work on the redesign.
 - **One spec per window / project.** Users work on a single spec at a time.
 - **Switching specs** (*SpecSwitch*): clicking the file name opens a menu: recent specs (current one ticked, folder shown under each name), then New specification (Ctrl+N), Open… (Ctrl+O), Save as… (Ctrl+Shift+S). Save stays on Ctrl+S.
 - **Start screen** (*Start*), shown when no spec is open: New specification, Open…, and recent specs with a summary of their last results (e.g. "3 hold · 5 fail · 2 undecided").
-- **Split buttons.** Each has a main action ("Search all", "Verify all") and a ▾ for its settings, with a one-line settings summary under the label (e.g. "Marabou · 120 s limit").
+- **Split buttons.** Each has a main action ("Search all", "Verify all") and a ▾ for its settings. The label is one line; a summary of the settings (e.g. "Marabou · 120 s limit"), or why it is disabled, is its tooltip.
 
 ## 3. Specification view
 
@@ -55,7 +55,7 @@ Artboards: *Spec*, *SpecErrors*, *Settings*.
 **When the spec has type errors** (*SpecErrors*): the errors replace the whole right panel. Showing networks or renderers makes no sense then.
 - One card per error: kind, location as a link ("Line 136, column 52"), the message, and Expected/Actual types where present. Clicking jumps to the location.
 - The editor marks the error with a wavy red underline and a gutter marker.
-- Verify all and Search all are disabled with the sub-label "Fix errors first".
+- Verify all and Search all are disabled, with the tooltip "Fix the errors in the specification first."
 - Example used (real): `Error at Line 136:52-56: 'True' does not have the expected type. Expected: Real, Actual: Bool`. `VehicleUserError.provenance` gives line/column ranges.
 
 **Settings panel** (*Settings*): opened from Verify ▾ or Search ▾; a popover with **Verify** and **Search** tabs, labelled "Saved with acasXu.vcl".
@@ -96,7 +96,7 @@ Never mentions queries. The card fills the area under the header.
 | Not proved (search only) | *SearchOnly* | "Search didn't find a counter-example. That makes one less likely, but doesn't prove that it holds." plus a "This property can't be verified" box with the reason and "Show in editor ↗". |
 | Group of sub-properties | *GroupView* | One square per sub-property in index order, coloured by status, clickable; legend with counts; failing sub-properties as links ("and 25 more"); undecided count with a shortcut to re-verify them with a longer limit. Header actions apply to all ("Search all 500", "Re-verify all 500"). |
 
-An **out-of-date banner** appears above the header when the spec's text (saved or not), its networks, datasets or parameters differ from what results were found with ("The specification and the parameters have changed since these results were found. They may be out of date." · Clear results · Re-verify all). Undoing the change hides it again. `vehicle_lang` also detects changed files (`AlteredResourcesError`, `ResourceIntegrityError`); surface those as the banner too, not as an error dialog at the next run.
+An **out-of-date banner** appears above the header when the spec's text (saved or not), its networks, datasets or parameters differ from what results were found with ("The specification and the parameters have changed since these results were found. They may be out of date." · Clear results; Verify all is above the property list). Undoing the change hides it again. `vehicle_lang` also detects changed files (`AlteredResourcesError`, `ResourceIntegrityError`); surface those as the banner too, not as an error dialog at the next run.
 
 **What Search can prove**, used for wording throughout:
 
@@ -145,14 +145,14 @@ Artboards: *SearchFound*, *SearchDetails*, *SearchOnly*. "Attack" is renamed **S
 | Surface | `#FFFFFF`, border `#E2E5EA`, inner divider `#EEF0F3`, radius 10px (cards), 8px (controls) |
 | Text | `#15171C`; secondary `#5A6170`; tertiary `#4B5262` |
 | Accent / primary button | `#2F6FEB` (text white); selected row `#EAF1FE` with border `#9DBBF7` |
-| Holds | text `#123F94` / `#1F5BD0`, background `#E7EEFC` |
-| Fails | text `#9A3C00` / `#B54708`, background `#FDEBDD`, accent `#E07B2E` |
+| Holds | text `#116329` / `#1A7F37`, background `#E6F4EA` |
+| Fails | text `#A51D24` / `#CE2C31`, background `#FDECEC`, accent `#E5484D` |
 | Undecided / Not proved | text `#3A404C`, background `#EEF0F3`, accent `#8A919E` |
 | Errors | text `#A8231A`, background `#FEF3F2` / `#FEECEB`, marker `#D92D20` |
 | Warning banner | background `#FFF7EC`, border `#F3D3A8` |
 | Fonts | Inter (UI, 13px base), JetBrains Mono (code, names, values) |
 
-Holds and fails use blue and orange (not green and red), and they differ in lightness, so they stay distinguishable for colour-blind users.
+Holds and fails use the familiar green and red. The green is darker, so they differ in lightness, and they also differ in shape (✓ and ✕ in lists, circles and squares in the editor's margin), so they stay distinguishable for colour-blind users.
 
 ## 6. What the GUI needs from `vehicle_lang`
 

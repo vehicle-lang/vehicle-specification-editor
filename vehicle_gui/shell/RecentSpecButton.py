@@ -2,7 +2,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from vehicle_gui.components.ElidedLabel import ElidedLabel
@@ -16,9 +16,11 @@ class RecentSpecButton(QPushButton):
     """
     A recent specification: its file name, with its folder underneath, and
     its last results if it has any. In a menu it is ticked if it is the open
-    one; on the start screen it is a card with a file icon, and a dot for
-    each property.
+    one; on the start screen it is a card with a file icon, a dot for each
+    property, and an × that asks for it to be removed.
     """
+
+    remove_requested = pyqtSignal()
 
     def __init__(
         self,
@@ -66,8 +68,16 @@ class RecentSpecButton(QPushButton):
             layout.addSpacing(12)
             layout.addWidget(LastResults(last_results, with_dots=card))
 
+        # Clicks go to the button, except on the ×.
         for label in self.findChildren(QWidget):
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        if card:
+            remove = QPushButton("×")
+            remove.setObjectName("RecentSpecRemove")
+            remove.setCursor(Qt.CursorShape.PointingHandCursor)
+            remove.setToolTip("Remove from this list, with its saved settings and results")
+            remove.clicked.connect(self.remove_requested)
+            layout.addWidget(remove)
         self.setMinimumHeight(layout.sizeHint().height())
 
 

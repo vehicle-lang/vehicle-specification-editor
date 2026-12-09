@@ -8,10 +8,9 @@ from vehicle_gui.theme.icons import pixmap
 class OutOfDateBanner(QFrame):
     """
     Says what has changed since the results were found, e.g. the
-    specification, and offers to re-verify or to clear the results.
+    specification, and offers to clear the results.
     """
 
-    reverify_requested = pyqtSignal()
     clear_requested = pyqtSignal()
 
     def __init__(self, parent: QWidget | None = None):
@@ -26,9 +25,6 @@ class OutOfDateBanner(QFrame):
         self._clear.setProperty("variant", "secondary")
         self._clear.setToolTip("Forget every result, as if nothing had been verified")
         self._clear.clicked.connect(self.clear_requested)
-        self._reverify = QPushButton("Re-verify all")
-        self._reverify.setProperty("variant", "secondary")
-        self._reverify.clicked.connect(self.reverify_requested)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 8, 14, 8)
@@ -36,12 +32,10 @@ class OutOfDateBanner(QFrame):
         layout.addWidget(warning)
         layout.addWidget(self._text, 1)
         layout.addWidget(self._clear)
-        layout.addWidget(self._reverify)
 
     def set_can_verify(self, can_verify: bool) -> None:
-        """Whether a verification could be started now, i.e. none is running, so neither button is."""
+        """Whether a verification could be started now, i.e. none is running; results can't be cleared during one."""
         self._clear.setEnabled(can_verify)
-        self._reverify.setEnabled(can_verify)
 
     def show_changes(self, changes: list[str]) -> None:
         """What has changed, e.g. ["the specification", "the networks"]; hidden if nothing has."""

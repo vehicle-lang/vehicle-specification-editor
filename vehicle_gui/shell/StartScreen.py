@@ -17,6 +17,7 @@ class StartScreen(QFrame):
     new_requested = pyqtSignal()
     open_requested = pyqtSignal()
     recent_spec_chosen = pyqtSignal(Path)
+    recent_spec_removal_requested = pyqtSignal(Path)
 
     WIDTH = 620
 
@@ -58,6 +59,7 @@ class StartScreen(QFrame):
         for path in paths:
             button = RecentSpecButton(path, card=True, last_results=last_results(path) or Counter())
             button.clicked.connect(lambda _checked, path=path: self.recent_spec_chosen.emit(path))
+            button.remove_requested.connect(lambda path=path: self.recent_spec_removal_requested.emit(path))
             self._recent.addWidget(button)
 
     def _title(self) -> QHBoxLayout:

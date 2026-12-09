@@ -45,7 +45,6 @@ class VerifyPage(QStackedWidget):
         self.list.address_chosen.connect(self.panel.show_address)
         self.panel.address_chosen.connect(self.list.choose)
         self.panel.verify_requested.connect(lambda name: self.verify_requested.emit([name]))
-        self.panel.reverify_all_requested.connect(lambda: self.verify_requested.emit(None))
         self.panel.longer_limit_requested.connect(lambda name: self.longer_limit_requested.emit([name]))
         self.panel.stop_requested.connect(self.stop_requested)
         self.panel.line_requested.connect(self.line_requested)

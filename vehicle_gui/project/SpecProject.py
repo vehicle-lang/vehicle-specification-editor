@@ -39,6 +39,10 @@ class SpecProject:
                 copy._save_settings(copy._load_settings())
         return copy
 
+    def delete(self) -> None:
+        """Deletes the cache, settings and results; the specification itself is left alone."""
+        shutil.rmtree(self.directory, ignore_errors=True)
+
     @property
     def cache_dir(self) -> Path:
         """The cache passed to `vehicle_lang.verify`. Created when first used."""

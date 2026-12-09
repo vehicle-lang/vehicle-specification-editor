@@ -25,11 +25,11 @@ class PropertyRowDelegate(QStyledItemDelegate):
     def __init__(self, view: QTreeView):
         super().__init__(view)
         self._view = view
-        self._name_font = mono_font(12)
-        self._group_font = mono_font(12)
+        self._name_font = mono_font(13)
+        self._group_font = mono_font(13)
         self._group_font.setWeight(QFont.Weight.DemiBold)
         self._detail_font = QFont(view.font())
-        self._detail_font.setPixelSize(11)
+        self._detail_font.setPixelSize(12)
         self._chevrons = {
             expanded: pixmap("chevron-down" if expanded else "chevron-right", self.CHEVRON, Colors.TEXT_SECONDARY, 2.2)
             for expanded in (False, True)

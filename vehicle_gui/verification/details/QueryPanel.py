@@ -105,7 +105,7 @@ class _QueryText(QWidget):
         self._text = CodeEditor()
         self._text.setObjectName("QueryText")
         self._text.setReadOnly(True)
-        self._text.setFont(mono_font(12))
+        self._text.setFont(mono_font(13))
         self._missing = QLabel("The query file isn't in the cache. Verify the property to write it again.")
         self._missing.setObjectName("ResultText")
         self._missing.setWordWrap(True)
@@ -174,7 +174,7 @@ class _SolverAnswer(QWidget):
         self._values.setRootIsDecorated(False)
         self._values.setUniformRowHeights(True)
         self._values.setColumnWidth(0, 150)
-        self._values.setFont(mono_font(12))
+        self._values.setFont(mono_font(13))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 12, 16, 16)

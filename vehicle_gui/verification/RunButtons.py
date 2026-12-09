@@ -11,7 +11,6 @@ class RunButtons(QWidget):
         self.verify = SplitButton("Verify all", "Verification settings", primary=True)
 
         self.search = SplitButton("Search all", "Search settings")
-        self.search.set_subtitle("Not available yet")
         self.search.setEnabled(False)
         self.search.setToolTip("Searching for counter-examples isn't available yet.")
 

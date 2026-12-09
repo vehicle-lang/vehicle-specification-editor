@@ -26,7 +26,7 @@ class SpecificationView(QWidget):
         super().__init__(parent)
         self.editor = CodeEditor()
         self._editor_pane = EditorPane(self.editor)
-        self._resources_panel = ResourcesPanel(model, resources, self.editor.document(), self.editor.show_line)
+        self._resources_panel = ResourcesPanel(model, resources, self.editor.document())
         self._errors_panel = ErrorsPanel()
 
         self._side_panel = QStackedWidget()

@@ -98,7 +98,7 @@ class PropertyItem(BoxItem):
         painter.setFont(_font(13, QFont.Weight.DemiBold))
         painter.drawText(QRectF(46, 9, rect.width() - 56, 20), Qt.AlignmentFlag.AlignVCenter, self.state.property_label)
         painter.setPen(QColor(STATUS_COLOURS[status].text))
-        painter.setFont(_font(12))
+        painter.setFont(_font(13))
         painter.drawText(QRectF(46, 28, rect.width() - 56, 18), Qt.AlignmentFlag.AlignVCenter, status.label)
 
 
@@ -109,7 +109,7 @@ class OperatorItem(BoxItem):
 
     def __init__(self, box: Box, state: TreeState):
         super().__init__(box, state)
-        help_mark = HelpMarkItem(self.HELP_SIZE, meaning(box.content.kind), self)
+        help_mark = HelpMarkItem(self.HELP_SIZE, meaning(box.content), self)
         help_mark.setPos(box.width - self.HELP_SIZE - 9, (box.height - self.HELP_SIZE) / 2)
 
     def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: Optional[QWidget] = None) -> None:
@@ -158,7 +158,7 @@ class HelpMarkItem(QGraphicsItem):
         painter.setPen(QPen(colour, 1.2))
         painter.setBrush(QColor(255, 255, 255, 40) if self._hovered else Qt.BrushStyle.NoBrush)
         painter.drawEllipse(rect)
-        painter.setFont(_font(10, QFont.Weight.Bold))
+        painter.setFont(_font(11, QFont.Weight.Bold))
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "?")
 
 
@@ -167,7 +167,7 @@ class DecidedItem(BoxItem):
         node: Decided = self.box.content
         rect = self._card(painter, Colors.FIELD, Colors.BORDER, self._is_chosen(self.key_at(QPointF())))
         painter.setPen(QColor(Colors.TEXT_SECONDARY))
-        painter.setFont(_font(12))
+        painter.setFont(_font(13))
         text = f"Decided while compiling: {'true' if node.value else 'false'}.\nNo queries were needed."
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
@@ -185,9 +185,9 @@ class QueryItem(BoxItem):
             painter, colours.background, colours.accent if not faded else Colors.BORDER, self._is_chosen(self.key_at(QPointF())), faded
         )
         painter.setPen(QColor(Colors.TEXT if not faded else Colors.TEXT_SECONDARY))
-        painter.setFont(_font(12.5, QFont.Weight.DemiBold))
+        painter.setFont(_font(13, QFont.Weight.DemiBold))
         painter.drawText(QRectF(12, 8, rect.width() - 24, 18), Qt.AlignmentFlag.AlignVCenter, f"Query {query_id}")
-        painter.setFont(_font(11.5))
+        painter.setFont(_font(12.5))
         painter.drawText(
             QRectF(12, 8, rect.width() - 24, 18),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
@@ -254,12 +254,12 @@ class QueryBlockItem(BoxItem):
             [f"{len(self._ids)} queries"] + [f"{counts[s]} {s.label.lower()}" for s in QUERY_ORDER if counts[s]]
         )
         painter.setPen(QColor(Colors.TEXT))
-        painter.setFont(_font(12.5, QFont.Weight.DemiBold))
+        painter.setFont(_font(13, QFont.Weight.DemiBold))
         painter.drawText(QRectF(self.L.PADDING, self.L.PADDING, width, self.L.SUMMARY), Qt.AlignmentFlag.AlignVCenter, summary)
 
         pinned = self._pinned()
         y = self.L.PADDING + self.L.SUMMARY
-        painter.setFont(_font(12))
+        painter.setFont(_font(13))
         for query in pinned[: self.L.MAX_PINNED]:
             status = statuses[query]
             row = QRectF(self.L.PADDING, y + 1, width, self.L.ROW - 2)
@@ -295,7 +295,7 @@ class QueryBlockItem(BoxItem):
 
         legend_top = self._grid_top() + self.L.grid_height(len(self._ids)) + 8
         x = float(self.L.PADDING)
-        painter.setFont(_font(11.5))
+        painter.setFont(_font(12.5))
         for status in QUERY_ORDER:
             if not counts[status]:
                 continue

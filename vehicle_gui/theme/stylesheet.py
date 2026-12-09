@@ -206,26 +206,18 @@ SplitButton #SplitButtonArrow {{
 SplitButton[variant="primary"] #SplitButtonArrow {{
     border-left-color: {C.ACCENT_BORDER};
 }}
-SplitButton #SplitButtonTitle {{
+SplitButton #SplitButtonMain {{
     font-weight: 600;
     color: {C.TEXT};
 }}
-SplitButton #SplitButtonSubtitle {{
-    font-size: 11px;
-    color: {C.TEXT_SECONDARY};
-}}
-SplitButton[variant="primary"] #SplitButtonTitle {{
+SplitButton[variant="primary"] #SplitButtonMain {{
     color: {C.SURFACE};
-}}
-SplitButton[variant="primary"] #SplitButtonSubtitle {{
-    color: {C.ACCENT_SUBTITLE};
 }}
 SplitButton:disabled {{
     border-color: {C.BORDER};
     background: {C.BACKGROUND};
 }}
 /* Qt ignores pseudo-states on ancestors, so these select the disabled children. */
-SplitButton #SplitButtonTitle:disabled, SplitButton #SplitButtonSubtitle:disabled,
 SplitButton QPushButton:disabled {{
     color: {C.UNDECIDED};
 }}
@@ -437,7 +429,7 @@ QSpinBox:focus {{
     background: {C.ERROR_BACKGROUND};
 }}
 #ReadinessBadge[ready="true"] {{
-    background: #E7EEFC;
+    background: {C.ACCENT_SOFT};
 }}
 #CardSubtitle {{
     color: {C.ERROR_TEXT};
@@ -585,6 +577,21 @@ QComboBox QAbstractItemView {{
     background: {C.HOVER};
     color: {C.TEXT};
 }}
+#RecentSpecRemove {{
+    min-height: 24px;
+    min-width: 24px;
+    max-width: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: {C.TEXT_TERTIARY};
+    font-size: 16px;
+}}
+#RecentSpecRemove:hover {{
+    background: {C.ERROR_BACKGROUND};
+    color: {C.ERROR_TEXT};
+}}
 #LinkButton {{
     border: none;
     background: transparent;
@@ -643,7 +650,7 @@ QComboBox QAbstractItemView {{
     border-radius: 6px;
     background: transparent;
     color: {C.TEXT_SECONDARY};
-    font-size: 12px;
+    font-size: 13px;
 }}
 #Segment:hover {{
     color: {C.TEXT};
@@ -670,12 +677,12 @@ QComboBox QAbstractItemView {{
 /* Verify page: the chosen property */
 #PropertySubtitle {{
     color: {C.TEXT_SECONDARY};
-    font-size: 12.5px;
+    font-size: 13.5px;
 }}
 #StatusPill {{
     padding: 3px 10px;
     border-radius: 10px;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
     color: {C.UNDECIDED_TEXT};
     background: {C.UNDECIDED_BACKGROUND};
@@ -713,7 +720,7 @@ QComboBox QAbstractItemView {{
     border-bottom: 2px solid transparent;
     background: transparent;
     color: {C.TEXT_SECONDARY};
-    font-size: 13px;
+    font-size: 14px;
 }}
 #PropertyTabs::tab:selected {{
     border-bottom-color: {C.ACCENT};
@@ -730,7 +737,7 @@ QComboBox QAbstractItemView {{
 }}
 #OutOfDateText {{
     color: {C.WARNING_TEXT};
-    font-size: 12.5px;
+    font-size: 13.5px;
 }}
 
 /* Verify page: results */
@@ -738,12 +745,12 @@ QComboBox QAbstractItemView {{
     border-bottom: 1px solid {C.DIVIDER};
 }}
 #ResultCardTitle {{
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
 }}
 #ResultCardCount {{
     color: {C.TEXT_SECONDARY};
-    font-size: 12px;
+    font-size: 13px;
 }}
 #ResultHeading {{
     font-size: 16px;
@@ -751,7 +758,7 @@ QComboBox QAbstractItemView {{
 }}
 #ResultText {{
     color: {C.TEXT_SECONDARY};
-    font-size: 13px;
+    font-size: 14px;
 }}
 #RunningProgress {{
     max-height: 6px;
@@ -775,7 +782,7 @@ QComboBox QAbstractItemView {{
 }}
 #CounterExampleHeading, #GroupSectionHeading {{
     color: {C.TEXT_SECONDARY};
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
 }}
 #CounterExampleEntry {{
@@ -787,12 +794,12 @@ QComboBox QAbstractItemView {{
     border-color: {C.SELECTED_BORDER};
 }}
 #CounterExampleEntryTitle {{
-    font-size: 12.5px;
+    font-size: 13.5px;
     font-weight: 600;
 }}
 #CounterExampleEntrySource {{
     color: {C.TEXT_SECONDARY};
-    font-size: 11.5px;
+    font-size: 12.5px;
 }}
 #VariableBox {{
     border: 1px solid {C.BORDER};
@@ -817,7 +824,7 @@ QComboBox QAbstractItemView {{
     border-radius: 6px;
     background: {C.SURFACE};
     color: {C.ACCENT_TEXT};
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
 }}
 #RendererButton:hover {{
@@ -844,7 +851,7 @@ QComboBox QAbstractItemView {{
 }}
 #GroupLegend {{
     color: {C.TEXT_SECONDARY};
-    font-size: 12px;
+    font-size: 13px;
 }}
 #GroupUndecided {{
     background: {C.FIELD};
@@ -884,17 +891,17 @@ QComboBox QAbstractItemView {{
     border-left: 1px solid {C.BORDER};
 }}
 #QueryPanelTitle {{
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 600;
 }}
 #QueryPanelTime {{
     color: {C.TEXT_SECONDARY};
-    font-size: 12px;
+    font-size: 13px;
 }}
 #QueryPill {{
     padding: 2px 8px;
     border-radius: 9px;
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 600;
     color: {C.TEXT_SECONDARY};
     background: {C.UNDECIDED_BACKGROUND};

@@ -19,10 +19,14 @@ class QueryLeaf:
 
 @dataclass(frozen=True)
 class Operator:
-    """AND, OR or NOT over its children."""
+    """
+    AND, OR or NOT over its children. An OR under a NOT joins the queries
+    the NOT asks about, so means something different from one above it.
+    """
 
     kind: str  # "AND", "OR" or "NOT"
     children: tuple["PlanNode", ...]
+    under_not: bool = False
 
 
 @dataclass(frozen=True)
@@ -67,5 +71,5 @@ def _query_set(query_set: QuerySetPlan) -> PlanNode:
         for partition in query_set.partitions.unDisjunctAll
         for query in partition.partitionQueries.unDisjunctAll
     )
-    node: PlanNode = leaves[0] if len(leaves) == 1 else Operator("OR", leaves)
+    node: PlanNode = leaves[0] if len(leaves) == 1 else Operator("OR", leaves, under_not=query_set.negated)
     return Operator("NOT", (node,)) if query_set.negated else node

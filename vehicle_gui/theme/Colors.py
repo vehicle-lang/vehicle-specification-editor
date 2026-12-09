@@ -24,17 +24,18 @@ class Colors:
 
     ACCENT = "#2F6FEB"
     ACCENT_BORDER = "#5B8DF0"
-    ACCENT_SUBTITLE = "#DCE6FB"
     ACCENT_SOFT = "#EAF1FE"
     ACCENT_TEXT = "#1F5BD0"
 
-    HOLDS = "#1F5BD0"
-    HOLDS_TEXT = "#123F94"
-    HOLDS_BACKGROUND = "#E7EEFC"
-    FAILS = "#E07B2E"
-    FAILS_TEXT = "#9A3C00"
-    FAILS_ICON = "#B54708"
-    FAILS_BACKGROUND = "#FDEBDD"
+    # Green and red, with the green darker, so they differ in lightness too.
+    # Shapes also tell them apart: ✓ and ✕ in lists, circles and squares in the margin.
+    HOLDS = "#1A7F37"
+    HOLDS_TEXT = "#116329"
+    HOLDS_BACKGROUND = "#E6F4EA"
+    FAILS = "#E5484D"
+    FAILS_TEXT = "#A51D24"
+    FAILS_ICON = "#CE2C31"
+    FAILS_BACKGROUND = "#FDECEC"
     UNDECIDED = "#8A919E"
     UNDECIDED_TEXT = "#3A404C"
     UNDECIDED_BACKGROUND = "#EEF0F3"

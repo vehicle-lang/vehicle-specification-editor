@@ -57,7 +57,16 @@ def _query_set(first: int, partitions: list[int], negated: bool = True) -> Query
 
 def test_a_negated_query_set_is_not_over_or_over_its_queries_from_every_partition() -> None:
     tree = plan_tree(NonTrivial(_query_set(1, [2, 1])))
-    assert tree == Operator("NOT", (Operator("OR", (QueryLeaf(1), QueryLeaf(2), QueryLeaf(3))),))
+    assert tree == Operator("NOT", (Operator("OR", (QueryLeaf(1), QueryLeaf(2), QueryLeaf(3)), under_not=True),))
+
+
+def test_an_or_under_a_not_is_explained_in_terms_of_its_queries() -> None:
+    from vehicle_gui.verification.details.operator_meaning import meaning
+
+    tree = plan_tree(NonTrivial(Conjunct(ConjunctAll((_query_set(1, [2]), _query_set(2, [2], negated=False))))))
+    [negated, plain] = tree.children
+    assert "unsatisfiable for the NOT above" in meaning(negated.children[0])
+    assert meaning(plain).startswith("True if any of the parts below is true")
 
 
 def test_conjunctions_keep_their_structure_and_query_numbers() -> None:

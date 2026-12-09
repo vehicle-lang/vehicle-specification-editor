@@ -24,7 +24,7 @@ class UndecidedCard(ResultCard):
         self._details = QPlainTextEdit()
         self._details.setObjectName("FailureDetails")
         self._details.setReadOnly(True)
-        self._details.setFont(mono_font(12))
+        self._details.setFont(mono_font(13))
         self._details.setMaximumHeight(180)
         self._message.extra.addWidget(self._details)
         self._longer = self._message.add_button("Re-verify with a longer limit…")

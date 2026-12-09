@@ -22,6 +22,10 @@ class RecentSpecs:
         paths = [path] + [p for p in self._load() if p != path]
         self._save(paths[:_MAX_ENTRIES])
 
+    def remove(self, path: Path) -> None:
+        path = path.resolve()
+        self._save([p for p in self._load() if p != path])
+
     def _load(self) -> list[Path]:
         try:
             with open(self._file, encoding="utf-8") as file:

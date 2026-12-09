@@ -23,7 +23,6 @@ class PropertyPanel(QWidget):
     """
 
     verify_requested = pyqtSignal(str)  # A property's name.
-    reverify_all_requested = pyqtSignal()
     longer_limit_requested = pyqtSignal(str)
     stop_requested = pyqtSignal()
     line_requested = pyqtSignal(int)
@@ -37,7 +36,6 @@ class PropertyPanel(QWidget):
         self._can_verify = True
 
         self._banner = OutOfDateBanner()
-        self._banner.reverify_requested.connect(self.reverify_all_requested)
         self._banner.clear_requested.connect(results.reset)
         self._header = PropertyHeader()
         self._header.verify_requested.connect(self.verify_requested)

@@ -14,12 +14,14 @@ _FILE_FILTER = "Vehicle specifications (*.vcl);;All Files (*)"
 
 class SpecFiles(QObject):
     """
-    Makes, opens and saves the specification in the editor, asking first
-    before unsaved changes are lost.
+    Makes, opens, saves and closes the specification in the editor, asking
+    first before unsaved changes are lost.
     """
 
     spec_opened = pyqtSignal()
     """A specification, new or existing, is now in the editor."""
+    spec_closed = pyqtSignal()
+    """The editor's specification was closed, leaving it empty."""
 
     def __init__(self, window: QWidget, editor: CodeEditor, model: SpecificationModel, recent: RecentSpecs):
         super().__init__(window)
@@ -52,6 +54,14 @@ class SpecFiles(QObject):
             self._report(f"Could not open {path.name}: {error}", "Open specification")
             return False
         self._show(text, path)
+        return True
+
+    def close(self) -> bool:
+        """Closes the specification, after asking about unsaved changes; False if the user kept it open."""
+        if not self.confirm_discard():
+            return False
+        self._load("", path=None)
+        self.spec_closed.emit()
         return True
 
     def save(self) -> bool:
@@ -107,13 +117,17 @@ class SpecFiles(QObject):
         return reply == QMessageBox.StandardButton.Discard
 
     def _show(self, text: str, path: Optional[Path]) -> None:
+        self._load(text, path)
+        if path is not None:
+            self._recent.add(path)
+        self.spec_opened.emit()
+
+    def _load(self, text: str, path: Optional[Path]) -> None:
+        """Puts the text in the editor, as the specification at the path, unchanged since it was read."""
         self._editor.setPlainText(text)
         self.document.setModified(False)
         self._model.set_specification_path(path)
-        if path is not None:
-            self._recent.add(path)
         self._model.read_summary()
-        self.spec_opened.emit()
 
     def _write(self, path: Path) -> bool:
         try:

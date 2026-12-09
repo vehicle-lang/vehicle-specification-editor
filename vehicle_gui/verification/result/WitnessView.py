@@ -97,6 +97,6 @@ class _RendererButton(QToolButton):
 def _text(text: str) -> QLabel:
     label = QLabel(text)
     label.setObjectName("VariableValues")
-    label.setFont(mono_font(13))
+    label.setFont(mono_font(14))
     label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     return label
