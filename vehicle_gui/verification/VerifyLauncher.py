@@ -11,7 +11,7 @@ from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.verification.CurrentInputs import CurrentInputs
 from vehicle_gui.verification.VerificationResults import VerificationResults
 from vehicle_gui.verification.VerificationRunner import VerificationRunner
-from vehicle_gui.verification.VerifySettingsDialog import VerifySettingsDialog
+from vehicle_gui.verification.SettingsPopover import SettingsPopover
 
 
 class VerifyLauncher(QObject):
@@ -27,6 +27,7 @@ class VerifyLauncher(QObject):
     def __init__(
         self,
         window: QWidget,
+        settings_anchor: QWidget,
         model: SpecificationModel,
         files: SpecFiles,
         resources: SpecResources,
@@ -36,6 +37,7 @@ class VerifyLauncher(QObject):
     ):
         super().__init__(window)
         self._window = window
+        self._settings_anchor = settings_anchor  # The settings open under it.
         self._model = model
         self._files = files
         self._resources = resources
@@ -99,7 +101,9 @@ class VerifyLauncher(QObject):
         project = self._model.get_project()
         if project is None:
             return None
-        settings = VerifySettingsDialog(self._window, project.load_verify_settings(), accept_text).edit()
+        popover = SettingsPopover(self._window, project.load_verify_settings(), project.specification.name, accept_text)
+        settings = popover.edit(self._settings_anchor)
+        popover.deleteLater()
         if settings is not None:
             project.save_verify_settings(settings)
             self.settings_changed.emit(settings)

@@ -30,7 +30,7 @@ These apply to all implementation work on the redesign.
 | Area | Contents |
 |---|---|
 | Left sidebar (64px) | App mark; **Spec** and **Verify** views; Settings at the bottom. |
-| Toolbar (48px) | File name with ▾ (switches spec); "Saved" / "1 error" labels; **Search ▾** and **Verify ▾** split buttons. |
+| Toolbar (48px) | File name with ▾ (switches spec); "Saved" / "1 error" labels. The **Verify ▾** and **Search ▾** split buttons are on the Verify page, at the top of the property list, between its title and the summary bar (`verification/RunButtons.py`). |
 | Content | The current view. |
 | Status bar (24px) | Cursor position or run status on the left; Vehicle and editor versions on the right. |
 
@@ -55,7 +55,7 @@ Artboards: *Spec*, *SpecErrors*, *Settings*.
 **When the spec has type errors** (*SpecErrors*): the errors replace the whole right panel. Showing networks or renderers makes no sense then.
 - One card per error: kind, location as a link ("Line 136, column 52"), the message, and Expected/Actual types where present. Clicking jumps to the location.
 - The editor marks the error with a wavy red underline and a gutter marker.
-- The toolbar's Search and Verify are disabled with the sub-label "Fix errors first".
+- Verify all and Search all are disabled with the sub-label "Fix errors first".
 - Example used (real): `Error at Line 136:52-56: 'True' does not have the expected type. Expected: Real, Actual: Bool`. `VehicleUserError.provenance` gives line/column ranges.
 
 **Settings panel** (*Settings*): opened from Verify ▾ or Search ▾; a popover with **Verify** and **Search** tabs, labelled "Saved with acasXu.vcl".
@@ -70,7 +70,7 @@ Artboards: *Spec*, *SpecErrors*, *Settings*.
 
 - **Summary** at the top: a thin stacked bar (holds / fails / undecided / running).
 - **Filter**: All *n* · Fails *n* · Holds *n* · Other *n*, two by two so that counts in the thousands fit.
-- **Rows**: status icon, name (monospace), time. No per-row Verify/Search buttons; actions live on the property screen and toolbar.
+- **Rows**: status icon, name (monospace), time. No per-row Verify/Search buttons; actions live on the property screen and above the list.
 - **Capability tag**: properties that can only be searched carry a "Search only" tag.
 - **Sub-properties** (properties declared over tensors, e.g. `robust : Vector Bool n` with `foreach`): an expandable **group row** (chevron, overall status, "37 of 500 fail"), with sub-properties (`robust[0]`, `robust[1]`, …) indented beneath. Counts in the summary and filters count sub-properties, not groups.
 - **No Overview screen.** Its useful parts moved: counts to the list summary; the out-of-date banner above the open property; Export report to a menu item. The Verify view opens on the first failing property, or the first property if none fail.
@@ -188,8 +188,8 @@ Things that would let the GUI do better, or stop it re-implementing Vehicle's kn
 | Structured `VehicleUserError`: an error kind (type error, parse error, …) and, for type errors, expected and actual types as fields | The error cards in the mock-ups show the kind and Expected/Actual rows | Shows "Error" and the `problem` text, with its first line as the summary and the rest in monospace |
 | Structured types in `TypeSummary` / `ParameterSummary` (e.g. base type and dimensions), not just `typeText` | Renderers decide what they can draw, and parameter fields validate input, from the type | Regular expressions over `typeText` (`GSImageRenderer.supports_variable_type`, `parse_parameter`) |
 | A way to check a parameter value, or parse one, for a parameter's type | So every type Vehicle accepts can be entered, with Vehicle's own error messages | `parse_parameter` handles Real, Rat, Nat, Int, Bool and `Index n` only |
-| Which properties can be verified, and why not, without compiling each separately | "Search only" tags and the readiness line | Not done yet (step 8) |
-| Reading a specification's last results from its cache without re-running | Restoring results on reopening, and summaries on the start screen and switcher | Not done yet |
+| Which properties can be verified, and why not, without compiling each separately | "Search only" tags and the readiness line | Not done yet (step 9) |
+| Reading a specification's last results from its cache without re-running: counter-examples, failures, times and query answers, not just whether it holds (`<property>.vcl-result` holds only `True` or `False`) | Restoring results on reopening, and summaries on the start screen and switcher | The GUI saves its own `results.json` in the spec's project folder (`ResultsStore`) |
 | Interrupting compilation when verification is cancelled | Stop takes effect only after compilation | None |
 | Locations for syntax errors | A syntax error's `VehicleUserError` has no `provenance`, only "syntax error at line 75, column 8" in its text, so the editor can't mark it and its card can't link to it | The card shows the message without a link |
 | Apply the Haskell runtime options when the binding starts the runtime | The `-with-rtsopts` in `vehicle-python-binding.cabal` (`-V0`, `--install-signal-handlers=no`) have no effect, as its comment says, and `hs_init` is called with only `["vehicle"]`, so Haskell's timer and signal handlers run inside the GUI's process | None |
@@ -207,11 +207,13 @@ Things that would let the GUI do better, or stop it re-implementing Vehicle's kn
 | Query variables labelled as network inputs or outputs (and which network) in `QueryFinish.assignment` | Grouping the Solver answer | Grouped by the variables' names: `x…` inputs, `y…` outputs |
 | `QueryStart` events carrying the total number of queries, and which have been skipped | "Not needed" and progress without reading the plan | Worked out from the plan and the property's result |
 | Ignore a `.vclo` cache written by a different build of Vehicle | With a `.vclo` from another build (here, one in the Vehicle checkout's `examples/`), the server returns fewer semantic tokens, e.g. none for `Image` in `validImage : Image -> Bool`, and keeps using that cache | None; deleting the `.vclo` fixes it |
+| A type error, not a crash, for a property declared `Tensor Bool` | Opening a specification with `property10 : Tensor Bool` (acasXu): `list_entities` raises `VehicleInternalError` ("Malformed type class operation: TypeClassOp TensorTypeTC", `Normalise/Force.hs:309`) | `SpecificationModel` announces the crash (`reading_crashed`) and the file opens with no declarations; `MainWindow` shows it in the unexpected-error popup |
+| The language server reporting a crash as a diagnostic | The editor's errors for a file Vehicle crashes on | The server publishes no diagnostics for it, so the crash comes from `list_entities` when the file is opened or saved |
 
 ## 7. Implementation notes
 
-- **Per-spec cache and settings** (done). `SpecProject` (`vehicle_gui/project/`) owns one folder per spec, `~/.vehicle/GUI/specs/<name>-<hash of path>/`, holding `cache/` and `settings.json`. `SpecificationModel.get_project()` gives the current spec's project. Still to do: restore results from the cache when a spec is reopened; move the cache to the new path on "Save as…"; keep the chosen renderers in `settings.json`.
-- **Time limit** (done). `VerifySettings` (solver, time limit, extra arguments) is saved per spec and passed to `verify_async`. `VerifySettingsDialog` edits it before each run, standing in for the Settings popover.
+- **Per-spec cache and settings** (done). `SpecProject` (`vehicle_gui/project/`) owns one folder per spec, `~/.vehicle/GUI/specs/<name>-<hash of path>/`, holding `cache/`, `settings.json` and `results.json`. `SpecificationModel.get_project()` gives the current spec's project; "Save as…" copies the folder to the new spec's. `ResultsStore` saves the results a second after they change (written to a temporary file and moved into place) and puts them back when the spec is opened again.
+- **Time limit** (done). `VerifySettings` (solver, time limit, extra arguments) is saved per spec and passed to `verify_async`. `SettingsPopover` edits it, under Verify ▾; it also opens before a run when no solver is chosen yet.
 - **Large trees.** Each grid is a single painted `QGraphicsItem`, not hundreds of items or widgets. Batch progress events into about 10 redraws per second.
 - **Renderers** are presentation only: changing one redraws existing results with no re-verification.
 - **Cancelling during compilation** can't interrupt the compile step; Stop takes effect once compilation finishes, and the half-built `Verification` may not be cleaned up. Fixing it needs a change in `verify_async`.
@@ -222,7 +224,8 @@ Verification (`vehicle_gui/verification/`):
 
 - `VerificationRunner` runs `verify_async` on its own asyncio loop in a `VerificationThread` (`QThread`); events reach the GUI thread through queued signals. It refuses a second concurrent run; `stop` cancels; `wait_for_stop` runs on quitting and on opening another spec.
 - `VerificationResults` is the one model of what is known: a `PropertyResult` per property address (status, solver, limit, timing, witness, failure), sub-properties found as they start, and a `Status` per group combined from them. It keeps results between runs, and announces changes at most ten times a second. Each result keeps the `RunInputs` it was found with (a digest of the spec's text, and the chosen networks, datasets and parameters); `CurrentInputs` follows the editor and the choices, and results found with other inputs bring up the out-of-date banner.
-- `VerifyLauncher` checks a run can start (saved, type-checks, resources chosen, a solver) and starts it for some or all properties.
+- `VerifyLauncher` checks a run can start (saved, type-checks, resources chosen, a solver) and starts it for some or all properties. `SettingsPopover` edits the verify settings; `project/solvers.py` finds solvers on the PATH.
+- `ResultsStore` keeps results in the spec's project (`result_codec` writes them as JSON, witnesses and query answers as exact fractions) and restores them on reopening; `last_counts` gives the start screen and switcher their summaries (`LastResults`). `ResultMarkers` marks each property's result in the editor's margin (`specification/LineMarker`), and clicking a mark opens the property on the Verify page. The status bar says how many properties are checked.
 - `VerifyPage` = `PropertyList` (summary bar, filters, tree over `PropertyListModel` and `PropertyFilter`, painted by `PropertyRowDelegate`) + `PropertyPanel` (`OutOfDateBanner`, `PropertyHeader`, and `PropertyBody`: the Result and Details tabs over `result/ResultView`, with a card per status and `GroupCard` with its `SubPropertyGrid`, or `details/DetailsView`).
 - The old `VerificationModel`, `VerificationView`, `ActivePropertiesWidget`, `QueryDisplayWidget`, `VerificationWorkflow`, `blocks`, `utils/graph` and their components are gone.
 - `details/` is the Details tab (see step 8).
@@ -233,8 +236,8 @@ In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` 
 
 1. ~~Commit the threading work and the `vehicle2` worker fix.~~ Done.
 2. ~~Per-spec cache and settings; pass the time limit.~~ Done (see section 7 for what remains).
-3. ~~Window shell: sidebar, toolbar with split buttons, file-name switcher, start screen; remove the menu bar and the tab-per-run behaviour.~~ Done: `vehicle_gui/shell/` (`MainWindow` wires `Sidebar`, `Toolbar`, `SpecSwitcher`, `SplitButton`, `StartScreen`, `StatusBar`), `theme/` (colours, style sheet, icons), `SpecFiles` (new/open/save/save as), `VerifyLauncher` and a single `VerifyPage`. Still to do: last results on the start screen and in the switcher (needs results restored from the cache); the Settings popover in place of `VerifySettingsDialog`; Search ▾ is disabled until Search exists.
-4. ~~Specification view: readiness checklist, conditional sections, renderers last, errors replacing the panel.~~ Done: `SpecificationView` (`EditorPane`, `ResourcesPanel` with `ReadinessCard` and `ResourceCards`, `ErrorsPanel`); `SpecResources` holds the choices for networks, datasets, parameters and renderers and saves them per spec, so they come back on reopening. Still to do: result markers in the editor gutter (needs results); "Properties: N of M can be verified" (step 8); a Show-in-editor link per property.
+3. ~~Window shell: sidebar, toolbar with split buttons, file-name switcher, start screen; remove the menu bar and the tab-per-run behaviour.~~ Done: `vehicle_gui/shell/` (`MainWindow` wires `Sidebar`, `Toolbar`, `SpecSwitcher`, `SplitButton`, `StartScreen`, `StatusBar`), `theme/` (colours, style sheet, icons), `SpecFiles` (new/open/save/save as), `VerifyLauncher` and a single `VerifyPage`. Last results on the start screen and in the switcher, and the Settings popover, are done too. Still to do: Search ▾ is disabled until Search exists.
+4. ~~Specification view: readiness checklist, conditional sections, renderers last, errors replacing the panel.~~ Done: `SpecificationView` (`EditorPane`, `ResourcesPanel` with `ReadinessCard` and `ResourceCards`, `ErrorsPanel`); `SpecResources` holds the choices for networks, datasets, parameters and renderers and saves them per spec, so they come back on reopening. Result markers in the editor's margin, with a key in its header, and a Properties card with a link to each property's line, are done too. Still to do: "Properties: N of M can be verified" (step 9).
 5. ~~Use Vehicle's language server for the editor.~~ Done: `vehicle_gui/language_server/` runs `python -m vehicle_lang lsp` as a child process. `LanguageClient` wraps pygls's client (typed messages from `lsprotocol`); `ServerProcess` carries its messages over a `QProcess`, so nothing waits on the server and no thread or asyncio loop is needed. `ServerDocument` sends the editor's text after a pause in typing; the server's diagnostics become `SpecificationModel.errors` (shown as you type, saved or not) and its semantic tokens colour the text (`SemanticHighlighter`, replacing the Pygments lexer). `SpecificationModel.summary` still comes from `list_entities` on save, for the declarations the Spec page needs. Notes:
    - `ServerDocument` asks the server one thing at a time (text, then wait for its errors, then ask for its colours, then any newer text), because the server deadlocks if it checks the same file twice at once (see 6.4).
    - An untitled specification is checked as `Untitled.vcl` in a temporary folder, because checking writes a `.vclo` cache beside the file.
@@ -244,7 +247,7 @@ In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` 
    - Sub-properties can't be verified on their own yet, so every action verifies the whole property (see 6.4).
    - The Verifying card's progress bar is indeterminate, because the number of queries isn't known in advance (see 6.4).
    - Search buttons are left out until step 10.
-   - Still to do: results restored from the cache on reopening; "N of M properties checked" in the status bar.
+   - Results are restored on reopening, and the status bar says how many properties are checked.
 7. ~~Counter-examples in the Result tab via witness types and renderers.~~ Done, with a stop-gap for the types. Notes:
    - `vehicle_gui/renderers/`: the `VariableRenderer` interface (unchanged, still `from vehicle_gui import VariableRenderer`), the Text and Grayscale Image renderers, and `RendererRegistry`, which loads the user's renderers from `~/.vehicle/GUI/renderers/`. A file that fails to load is skipped and reported in the status bar, rather than stopping the application.
    - `WitnessRendering` decides how each variable is drawn: its type from `WitnessTypes`, and the renderer chosen for that type on the Spec page. Each variable's box names its type and renderer; choosing another renderer there changes it for the type everywhere, and redraws without verifying again.
@@ -260,8 +263,8 @@ In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` 
    - Still to do: "Search" leaves (step 10); per-property verifiability (step 9).
 9. Per-property verifiability ("Search only").
 10. Search, once its API exists.
-11. Install the application icon on Linux. On Wayland, GNOME and KDE take a window's icon from its `.desktop` file, not from `QApplication.setWindowIcon`, so the dock shows a generic icon. Add a script that writes `vehicle-gui.desktop` (matching `setDesktopFileName("vehicle-gui")` in `__main__.py`) to `~/.local/share/applications/` and the icon from `theme/app_icon.py`, as PNGs, to `~/.local/share/icons/hicolor/<size>/apps/`.
-12. Notice when a chosen network or dataset file changes on disk, e.g. a retrained network. The out-of-date banner compares the files chosen, not their contents, so replacing a file in place goes unnoticed. Watch the chosen files (`QFileSystemWatcher`) and add their modification times or digests to `RunInputs`.
+11. ~~Install the application icon on Linux.~~ Done. On Wayland, GNOME and KDE take a window's icon from its `.desktop` file, not from `QApplication.setWindowIcon`. pip can't run code when it installs a wheel, so `vehicle_gui/desktop_entry.py` registers the application each time it starts on Linux (`register_at_startup`, called from `__main__.py`): `DesktopEntry` writes `vehicle-gui.desktop` (matching `setDesktopFileName("vehicle-gui")`) to `$XDG_DATA_HOME/applications/`, and the icon from `theme/app_icon.py`, as PNGs, to `$XDG_DATA_HOME/icons/hicolor/<size>/apps/`. It writes only files that are missing or differ, so a second start costs about 15 ms, and a moved environment gets a new `Exec` line. `Exec` names the `vehicle-gui` script beside the running Python, so it works from a venv. `vehicle-gui-desktop-entry --uninstall` removes the files, after `pip uninstall`; `VEHICLE_GUI_NO_DESKTOP_ENTRY=1` stops the application adding them.
+12. ~~Notice when a chosen network or dataset file changes on disk, e.g. a retrained network.~~ Done: `RunInputs` includes each chosen file's size and modification time, and `CurrentInputs` watches the files (`QFileSystemWatcher`), so replacing one brings up the out-of-date banner.
 
 ## 10. Open questions
 

@@ -50,6 +50,7 @@ class SplitButton(QFrame):
             button.setSizePolicy(button.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Expanding)
             layout.addWidget(button)
         self._main = main
+        self.settings_anchor = self  # What its settings open under.
 
     def set_subtitle(self, text: str) -> None:
         self._subtitle.setText(text)

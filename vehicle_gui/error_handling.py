@@ -7,6 +7,7 @@ from vehicle_lang.error import VehicleError, VehicleInternalError
 
 
 ISSUES_URL = "https://github.com/vehicle-lang/vehicle-specification-editor/issues"
+VEHICLE_ISSUES_URL = "https://github.com/vehicle-lang/vehicle/issues"
 _error_dialog_open = False
 
 
@@ -51,8 +52,9 @@ def show_unexpected_error(
     title: str = "Unexpected Error",
     details: str | None = None,
     parent: QWidget | None = None,
+    report_to: str = ISSUES_URL,
 ) -> None:
-    """Show a standard unexpected-error dialog with bug-report guidance."""
+    """Show a standard unexpected-error dialog, saying where to report it: here, unless it is Vehicle's bug."""
     global _error_dialog_open
 
     app = QApplication.instance()
@@ -60,7 +62,7 @@ def show_unexpected_error(
         print(f"{title}: {message}", file=sys.stderr)
         if details:
             print(details, file=sys.stderr)
-        print(f"Please report this error to: {ISSUES_URL}", file=sys.stderr)
+        print(f"Please report this error to: {report_to}", file=sys.stderr)
         return
 
     if _error_dialog_open:
@@ -75,7 +77,7 @@ def show_unexpected_error(
         dialog.setText(message)
         dialog.setInformativeText(
             "Please report this error to:\n"
-            f"{ISSUES_URL}"
+            f"{report_to}"
         )
         if details:
             dialog.setDetailedText(details)
@@ -93,7 +95,8 @@ def show_failure(error: BaseException, *, title: str, parent: QWidget | None = N
         show_user_error(str(error), title=title, parent=parent)
     else:
         details = "".join(traceback.format_exception(error))
-        show_unexpected_error(f"{title}: {error}", title=title, details=details, parent=parent)
+        report_to = VEHICLE_ISSUES_URL if isinstance(error, VehicleInternalError) else ISSUES_URL
+        show_unexpected_error(f"{title}: {error}", title=title, details=details, parent=parent, report_to=report_to)
 
 
 def report_exception(

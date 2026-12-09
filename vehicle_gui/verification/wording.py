@@ -67,3 +67,17 @@ def format_seconds(seconds: float | None) -> str:
 
 def plural(count: int, singular: str, plural_form: str | None = None) -> str:
     return f"{count} {singular if count == 1 else plural_form or singular + 's'}"
+
+
+def results_summary(counts: Counter[Status]) -> str:
+    """What was found, e.g. "3 hold · 5 fail · 2 undecided"; "Not checked yet" if nothing was."""
+    parts = []
+    for status, singular, plural_form in (
+        (Status.HOLDS, "holds", "hold"),
+        (Status.FAILS, "fails", "fail"),
+        (Status.UNDECIDED, "undecided", "undecided"),
+    ):
+        count = counts[status]
+        if count:
+            parts.append(f"{count} {singular if count == 1 else plural_form}")
+    return " · ".join(parts) if parts else "Not checked yet"

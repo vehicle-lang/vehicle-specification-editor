@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QTimer
 
+from vehicle_gui.desktop_entry import register_at_startup
 from vehicle_gui.diagnostics import StallWatchdog
 from vehicle_gui.error_handling import SafeApplication, install_exception_hooks, report_exception
 from vehicle_gui.shell.MainWindow import MainWindow
@@ -45,6 +46,7 @@ def main():
     app.setApplicationName("Vehicle")
     app.setDesktopFileName("vehicle-gui")  # On Wayland, the icon comes from a desktop file of this name.
     app.setWindowIcon(app_icon())
+    register_at_startup()
     install_exception_hooks()
     if os.environ.get("VEHICLE_GUI_WATCHDOG"):
         app.watchdog = StallWatchdog()

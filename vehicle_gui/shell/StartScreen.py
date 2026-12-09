@@ -1,5 +1,6 @@
+from collections import Counter
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable, Optional
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
@@ -7,6 +8,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayou
 from vehicle_gui.shell.RecentSpecButton import RecentSpecButton
 from vehicle_gui.shell.Sidebar import AppMark
 from vehicle_gui.theme.stylesheet import clear_layout
+from vehicle_gui.verification.Status import Status
 
 
 class StartScreen(QFrame):
@@ -44,7 +46,8 @@ class StartScreen(QFrame):
         layout.addWidget(content, alignment=Qt.AlignmentFlag.AlignHCenter)
         layout.addStretch()
 
-    def show_recent(self, paths: Iterable[Path]) -> None:
+    def show_recent(self, paths: Iterable[Path], last_results: Callable[[Path], Optional[Counter[Status]]]) -> None:
+        """The recent specifications, each with its last results."""
         clear_layout(self._recent)
         paths = list(paths)
         if not paths:
@@ -53,7 +56,7 @@ class StartScreen(QFrame):
         heading.setObjectName("SectionHeading")
         self._recent.addWidget(heading)
         for path in paths:
-            button = RecentSpecButton(path, card=True)
+            button = RecentSpecButton(path, card=True, last_results=last_results(path) or Counter())
             button.clicked.connect(lambda _checked, path=path: self.recent_spec_chosen.emit(path))
             self._recent.addWidget(button)
 

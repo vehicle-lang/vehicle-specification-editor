@@ -1,14 +1,13 @@
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QWidget
 
 from vehicle_gui.shell.SpecSwitcher import SpecSwitcher
-from vehicle_gui.shell.SplitButton import SplitButton
 from vehicle_gui.theme.stylesheet import set_style_property
 
 
 class Toolbar(QFrame):
     """
-    The bar along the top of a specification: its name and whether it is
-    saved on the left; Search and Verify, with their settings, on the right.
+    The bar along the top of a specification: its name, and whether it is
+    saved. Verify all and Search all are on the Verify page (`RunButtons`).
     """
 
     HEIGHT = 48
@@ -21,21 +20,12 @@ class Toolbar(QFrame):
         self.switcher = switcher
         self.document_state = DocumentState()
 
-        self.search = SplitButton("Search all", "Search settings")
-        self.search.set_subtitle("Not available yet")
-        self.search.setEnabled(False)
-        self.search.setToolTip("Searching for counter-examples isn't available yet.")
-
-        self.verify = SplitButton("Verify all", "Verification settings", primary=True)
-
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 0, 14, 0)
         layout.setSpacing(10)
         layout.addWidget(self.switcher)
         layout.addWidget(self.document_state)
         layout.addStretch()
-        layout.addWidget(self.search)
-        layout.addWidget(self.verify)
 
 
 class DocumentState(QLabel):

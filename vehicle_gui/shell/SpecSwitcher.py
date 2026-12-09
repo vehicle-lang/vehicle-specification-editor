@@ -1,3 +1,4 @@
+from collections import Counter
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -7,6 +8,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QWidget, QW
 
 from vehicle_gui.shell.RecentSpecButton import RecentSpecButton
 from vehicle_gui.theme.stylesheet import set_style_property
+from vehicle_gui.verification.Status import Status
 
 UNTITLED = "Untitled.vcl"
 
@@ -23,6 +25,7 @@ class SpecSwitcher(QPushButton):
         self,
         recent_specs: Callable[[], Iterable[Path]],
         file_actions: Iterable[QAction],
+        last_results: Callable[[Path], Optional[Counter[Status]]],
         parent: QWidget | None = None,
     ):
         super().__init__(parent)
@@ -31,6 +34,7 @@ class SpecSwitcher(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._recent_specs = recent_specs
         self._file_actions = list(file_actions)
+        self._last_results = last_results
         self._current: Optional[Path] = None
 
         self._name = QLabel(UNTITLED)
@@ -63,7 +67,7 @@ class SpecSwitcher(QPushButton):
 
     def _build_menu(self) -> QMenu:
         menu = QMenu(self)
-        menu.setMinimumWidth(320)
+        menu.setMinimumWidth(400)
         # Lets the menu's rounded corners show.
         menu.setWindowFlags(menu.windowFlags() | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
         menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -74,7 +78,7 @@ class SpecSwitcher(QPushButton):
             heading.setObjectName("MenuHeading")
             self._add_widget(menu, heading)
             for path in paths:
-                button = RecentSpecButton(path, current=path == self._current)
+                button = RecentSpecButton(path, current=path == self._current, last_results=self._last_results(path))
                 button.clicked.connect(lambda _checked, path=path: self._choose(menu, path))
                 self._add_widget(menu, button)
             menu.addSeparator()

@@ -8,6 +8,7 @@ from vehicle_gui.components.SegmentedControl import SegmentedControl
 from vehicle_gui.verification.PropertyFilter import Filter, PropertyFilter
 from vehicle_gui.verification.PropertyListModel import ADDRESS_ROLE, PropertyListModel
 from vehicle_gui.verification.PropertyRowDelegate import PropertyRowDelegate
+from vehicle_gui.verification.RunButtons import RunButtons
 from vehicle_gui.verification.Status import Status
 from vehicle_gui.verification.SummaryBar import SummaryBar
 from vehicle_gui.verification.VerificationResults import VerificationResults, scalar_address
@@ -17,8 +18,8 @@ _FILTERS = list(Filter)
 
 class PropertyList(QFrame):
     """
-    The left of the Verify page: how many properties hold and fail, filters,
-    and the properties, with groups' sub-properties beneath them. Choosing
+    The left of the Verify page: Verify all and Search all, how many
+    properties hold and fail, filters, and the properties, with groups' sub-properties beneath them. Choosing
     one shows it on the right.
     """
 
@@ -32,6 +33,7 @@ class PropertyList(QFrame):
         self.setFixedWidth(self.WIDTH)
         self._results = results
 
+        self.run_buttons = RunButtons()
         self._bar = SummaryBar()
         # Two by two, so that each has room for a count in the thousands.
         self._filters = SegmentedControl([filter_.value for filter_ in _FILTERS], columns=2)
@@ -82,6 +84,7 @@ class PropertyList(QFrame):
         layout.setContentsMargins(12, 12, 12, 10)
         layout.setSpacing(10)
         layout.addWidget(title)
+        layout.addWidget(self.run_buttons)
         layout.addWidget(self._bar)
         layout.addWidget(self._filters)
         return top

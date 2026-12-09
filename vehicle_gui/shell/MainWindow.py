@@ -1,6 +1,8 @@
+from collections import Counter
 from pathlib import Path
 from typing import Optional
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction, QCloseEvent, QKeySequence
 from PyQt6.QtWidgets import QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
@@ -21,7 +23,11 @@ from vehicle_gui.specification.ServerDocument import ServerDocument
 from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.error_handling import show_failure
 from vehicle_gui.verification.CurrentInputs import CurrentInputs
-from vehicle_gui.verification.VerificationResults import VerificationResults
+from vehicle_gui.verification.ResultMarkers import ResultMarkers
+from vehicle_gui.verification.ResultsStore import ResultsStore, last_counts
+from vehicle_gui.verification.Status import Status
+from vehicle_gui.project.SpecProject import SpecProject
+from vehicle_gui.verification.VerificationResults import VerificationResults, scalar_address
 from vehicle_gui.verification.VerificationRunner import VerificationRunner
 from vehicle_gui.verification.VerifyLauncher import VerifyLauncher
 from vehicle_gui.verification.WitnessRendering import WitnessRendering
@@ -46,19 +52,23 @@ class MainWindow(QMainWindow):
         self.resources = SpecResources(self._model, self._renderers, self)
         self.spec_view = SpecificationView(self._model, self.resources)
         self._results = VerificationResults(self)
+        self._store = ResultsStore(self._results, self)
         self._runner = VerificationRunner(self)
+        self._markers = ResultMarkers(self._results, self.spec_view, self)
         self._verify_page = VerifyPage(self._results, WitnessRendering(self.resources, self._renderers, self))
+        self._run_buttons = self._verify_page.run_buttons
         self.files = SpecFiles(self, self.spec_view.editor, self._model, self._recent)
         self._language_client = LanguageClient(parent=self)
         self._server_document = ServerDocument(self._language_client, self.files.document, self._model, self)
         self._inputs = CurrentInputs(self.files.document, self.resources, self)
+        self._file_actions = self._create_file_actions()
+        self._switcher = SpecSwitcher(self._recent.paths, self._file_actions, self._last_results)
+        self._toolbar = Toolbar(self._switcher)
         self._launcher = VerifyLauncher(
-            self, self._model, self.files, self.resources, self._inputs, self._results, self._runner
+            self, self._run_buttons.verify.settings_anchor,
+            self._model, self.files, self.resources, self._inputs, self._results, self._runner,
         )
 
-        self._file_actions = self._create_file_actions()
-        self._switcher = SpecSwitcher(self._recent.paths, self._file_actions)
-        self._toolbar = Toolbar(self._switcher)
         self._sidebar = Sidebar()
         self._start = StartScreen()
         self._status = StatusBar()
@@ -122,9 +132,9 @@ class MainWindow(QMainWindow):
         self.files.spec_opened.connect(self._show_workspace)
 
         self._sidebar.page_selected.connect(self._show_page)
-        self._sidebar.settings_clicked.connect(self._launcher.edit_settings)
-        self._toolbar.verify.triggered.connect(self._launcher.verify_all)
-        self._toolbar.verify.settings_requested.connect(self._launcher.edit_settings)
+        self._sidebar.settings_clicked.connect(self._edit_settings_from_sidebar)
+        self._run_buttons.verify.triggered.connect(self._launcher.verify_all)
+        self._run_buttons.verify.settings_requested.connect(self._launcher.edit_settings)
         self._launcher.started.connect(self._on_verification_started)
         self._launcher.settings_changed.connect(self._show_verify_settings)
 
@@ -132,7 +142,9 @@ class MainWindow(QMainWindow):
         self._verify_page.longer_limit_requested.connect(self._launcher.verify_with_longer_limit)
         self._verify_page.stop_requested.connect(self._runner.stop)
         self._verify_page.line_requested.connect(self._show_line)
+        self.spec_view.editor.marker_clicked.connect(self._show_property)
         self._runner.event_received.connect(self._results.handle_event)
+        self._results.changed.connect(lambda: self._status.show_results(self._results.counts()))
         self._inputs.changed.connect(self._results.set_current_inputs)
         self._runner.failed.connect(lambda error: show_failure(error, title="Verification failed", parent=self))
         self._runner.running_changed.connect(self._on_running_changed)
@@ -140,6 +152,8 @@ class MainWindow(QMainWindow):
         self._model.signals.specification_path_changed.connect(self._on_spec_path_changed)
         self._model.signals.errors_changed.connect(self._on_errors_changed)
         self._model.signals.summary_changed.connect(self._on_summary_changed)
+        # Queued, so that the file has finished opening behind the popup.
+        self._model.signals.reading_crashed.connect(self._on_reading_crashed, Qt.ConnectionType.QueuedConnection)
         self.files.document.modificationChanged.connect(lambda _modified: self._show_document_state())
         self.spec_view.cursor_moved.connect(self._status.show_cursor)
         self._server_document.tokens_changed.connect(self.spec_view.editor.show_tokens)
@@ -148,7 +162,7 @@ class MainWindow(QMainWindow):
     # Reactions
 
     def _show_start_screen(self) -> None:
-        self._start.show_recent(self._recent.paths())
+        self._start.show_recent(self._recent.paths(), self._last_results)
         self._screens.setCurrentWidget(self._start)
         self._status.show_no_specification()
 
@@ -164,9 +178,9 @@ class MainWindow(QMainWindow):
     def _on_spec_path_changed(self, path: Optional[Path]) -> None:
         # Results and settings belong to a specification.
         self._runner.wait_for_stop()
-        self._results.clear()
-        self._results.set_current_inputs(self._inputs.current())
         project = self._model.get_project()
+        self._store.open(project)
+        self._results.set_current_inputs(self._inputs.current())
         self._verify_page.set_cache(project.cache_dir if project is not None else None)
         self._switcher.set_current_spec(path)
         self.setWindowTitle(f"{path.name} – Vehicle" if path else "Vehicle")
@@ -178,6 +192,14 @@ class MainWindow(QMainWindow):
             self._results.set_properties(summary.properties)
         self._verify_page.show_specification(self._model.get_specification_path(), summary)
 
+    def _edit_settings_from_sidebar(self) -> None:
+        # They open under Verify all, which is on the Verify page.
+        self._show_page(Page.VERIFY)
+        self._launcher.edit_settings()
+
+    def _on_reading_crashed(self, error) -> None:
+        show_failure(error, title="Vehicle couldn't read the specification", parent=self)
+
     def _on_verification_started(self, _all: bool) -> None:
         self._show_page(Page.VERIFY)
 
@@ -187,25 +209,35 @@ class MainWindow(QMainWindow):
         self._verify_page.set_running(running)
         self._update_verify_action()
 
+    def _last_results(self, path: Path) -> Optional[Counter[Status]]:
+        """A specification's last results; the open one's as they are now, as they may not be saved yet."""
+        if path.resolve() == (self._model.get_specification_path() or Path()).resolve() and self._results.properties:
+            return self._results.counts(finished_only=True)
+        return last_counts(SpecProject(path))
+
+    def _show_property(self, name: str) -> None:
+        self._show_page(Page.VERIFY)
+        self._verify_page.list.choose(scalar_address(name))
+
     def _show_line(self, line: int) -> None:
         self._show_page(Page.SPEC)
         self.spec_view.editor.show_line(line)
 
     def _update_verify_action(self) -> None:
-        self._toolbar.verify.setEnabled(self._error_count() == 0 and not self._runner.running)
+        self._run_buttons.verify.setEnabled(self._error_count() == 0 and not self._runner.running)
 
     def _on_errors_changed(self, _errors: list) -> None:
         self._show_document_state()
         has_errors = self._error_count() > 0
         self._update_verify_action()
         if has_errors:
-            self._toolbar.verify.set_subtitle("Fix errors first")
+            self._run_buttons.verify.set_subtitle("Fix errors first")
         else:
             self._show_verify_settings(self._launcher.settings())
 
     def _show_verify_settings(self, settings: VerifySettings) -> None:
         if self._error_count() == 0:
-            self._toolbar.verify.set_subtitle(settings.summary())
+            self._run_buttons.verify.set_subtitle(settings.summary())
 
     def _show_document_state(self) -> None:
         self._toolbar.document_state.show_state(
@@ -220,6 +252,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.files.confirm_discard():
             self._runner.wait_for_stop()
+            self._store.save()
             self._language_client.stop()
             event.accept()
         else:

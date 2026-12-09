@@ -5,6 +5,7 @@ from vehicle_lang.error import VehicleUserError
 from vehicle_gui.specification.code_editor import CodeEditor
 from vehicle_gui.specification.EditorPane import EditorPane
 from vehicle_gui.specification.ErrorsPanel import ErrorsPanel
+from vehicle_gui.specification.LineMarker import LineMarker
 from vehicle_gui.specification.ResourcesPanel import ResourcesPanel
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecResources import SpecResources
@@ -25,7 +26,7 @@ class SpecificationView(QWidget):
         super().__init__(parent)
         self.editor = CodeEditor()
         self._editor_pane = EditorPane(self.editor)
-        self._resources_panel = ResourcesPanel(model, resources, self.editor.document())
+        self._resources_panel = ResourcesPanel(model, resources, self.editor.document(), self.editor.show_line)
         self._errors_panel = ErrorsPanel()
 
         self._side_panel = QStackedWidget()
@@ -43,6 +44,11 @@ class SpecificationView(QWidget):
         self._errors_panel.error_chosen.connect(self.editor.show_error)
         model.signals.summary_changed.connect(self._editor_pane.show_summary)
         model.signals.errors_changed.connect(self._show_errors)
+
+    def show_markers(self, markers: list[LineMarker]) -> None:
+        """Marks lines in the editor's margin, e.g. properties' results, with a key to them in its header."""
+        self.editor.set_markers(markers)
+        self._editor_pane.show_legend(markers)
 
     def _show_errors(self, errors: list[VehicleUserError]) -> None:
         self.editor.show_errors(errors)

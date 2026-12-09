@@ -15,7 +15,8 @@ _SETTINGS_VERSION = 1
 class SpecProject:
     """
     The files the GUI keeps for one specification: the cache that verification
-    writes its plans, queries and results to, and the specification's settings.
+    writes its plans, queries and results to, the specification's settings,
+    and its last results.
 
     They are kept in a folder of their own under `SPECS_DIR`, named after the
     specification's absolute path, so that different specifications never
@@ -48,6 +49,27 @@ class SpecProject:
     @property
     def _settings_path(self) -> Path:
         return self.directory / "settings.json"
+
+    @property
+    def _results_path(self) -> Path:
+        return self.directory / "results.json"
+
+    def load_results(self) -> dict:
+        """The last results saved, as `save_results` was given them; empty if there are none or they can't be read."""
+        try:
+            with open(self._results_path, encoding="utf-8") as file:
+                data = json.load(file)
+        except (OSError, json.JSONDecodeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def save_results(self, data: dict) -> None:
+        self.directory.mkdir(parents=True, exist_ok=True)
+        # Written beside it first, so that a crash while writing leaves the last results whole.
+        partial = self._results_path.with_suffix(".json.partial")
+        with open(partial, "w", encoding="utf-8") as file:
+            json.dump(data, file)
+        partial.replace(self._results_path)
 
     def load_verify_settings(self) -> VerifySettings:
         """The saved verify settings, or the defaults if none have been saved."""

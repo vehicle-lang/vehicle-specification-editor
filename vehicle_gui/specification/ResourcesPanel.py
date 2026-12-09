@@ -1,4 +1,4 @@
-from typing import Optional, Protocol
+from typing import Callable, Optional, Protocol
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QTextDocument
@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 from vehicle_lang.list import SpecificationSummary
 
 from vehicle_gui.specification.ReadinessCard import ReadinessCard, readiness_checks
-from vehicle_gui.specification.ResourceCards import FilesCard, ParametersCard, RenderersCard
+from vehicle_gui.specification.ResourceCards import FilesCard, ParametersCard, PropertiesCard, RenderersCard
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.theme.stylesheet import discard_widget
@@ -20,7 +20,8 @@ class ResourcesPanel(QScrollArea):
     """
     The right of the Spec page when the specification type-checks: whether
     it is ready to verify, then a card for each kind of declaration that
-    needs something from the user. Cards with nothing to show are left out.
+    needs something from the user, and the properties, each with a link to
+    it in the editor. Cards with nothing to show are left out.
     """
 
     def __init__(
@@ -28,6 +29,7 @@ class ResourcesPanel(QScrollArea):
         model: SpecificationModel,
         resources: SpecResources,
         document: QTextDocument,
+        show_line: Callable[[int], None],
         parent: QWidget | None = None,
     ):
         super().__init__(parent)
@@ -37,6 +39,7 @@ class ResourcesPanel(QScrollArea):
         self._model = model
         self._resources = resources
         self._document = document
+        self._show_line = show_line
 
         content = QWidget()
         content.setObjectName("SidePanelContent")
@@ -86,6 +89,8 @@ class ResourcesPanel(QScrollArea):
             cards.append(ParametersCard(resources, summary.parameters))
         if summary.types:
             cards.append(RenderersCard(resources, summary.types))
+        if summary.properties:
+            cards.append(PropertiesCard(summary.properties, self._show_line))
         for index, card in enumerate(cards):
             self._column.insertWidget(index + 1, card)
         self._cards = cards

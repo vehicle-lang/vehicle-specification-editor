@@ -6,17 +6,17 @@ from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from vehicle_gui.theme.Colors import Colors
 from vehicle_gui.theme.stylesheet import UI_FONTS
 
-_SIZES = (16, 24, 32, 48, 64, 128, 256, 512)
+ICON_SIZES = (16, 24, 32, 48, 64, 128, 256, 512)
 
 
 def app_icon() -> QIcon:
     result = QIcon()
-    for size in _SIZES:
-        result.addPixmap(_mark(size))
+    for size in ICON_SIZES:
+        result.addPixmap(icon_pixmap(size))
     return result
 
 
-def _mark(size: int) -> QPixmap:
+def icon_pixmap(size: int) -> QPixmap:
     """The mark as `AppMark` draws it: a white "V" on a rounded dark square."""
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)

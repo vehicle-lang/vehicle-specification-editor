@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 vehicle-gui = "vehicle_gui.__main__:main"
+vehicle-gui-desktop-entry = "vehicle_gui.desktop_entry:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

@@ -4,7 +4,7 @@ from typing import Optional
 from PyQt6.QtCore import QObject, pyqtSignal
 
 import vehicle_lang as vcl
-from vehicle_lang.error import VehicleUserError
+from vehicle_lang.error import VehicleInternalError, VehicleUserError
 from vehicle_lang.list import SpecificationSummary
 
 from vehicle_gui.project.SpecProject import SpecProject
@@ -17,6 +17,7 @@ class SpecificationStateSignals(QObject):
     specification_path_changed = pyqtSignal(object)  # Optional[Path]
     summary_changed = pyqtSignal(object)  # Optional[SpecificationSummary]
     errors_changed = pyqtSignal(list)  # list[VehicleUserError]
+    reading_crashed = pyqtSignal(object)  # VehicleInternalError: Vehicle crashed reading the saved file
 
 
 class SpecificationModel:
@@ -68,12 +69,18 @@ class SpecificationModel:
         self.signals.summary_changed.emit(summary)
 
     def read_summary(self) -> None:
-        """Reads the declarations from the saved file."""
+        """
+        Reads the declarations from the saved file. A crash in Vehicle leaves
+        none, and is announced rather than raised, so that the file still opens.
+        """
         try:
             summary = vcl.list_entities(self._specification_path) if self._specification_path else None
         except VehicleUserError:
             # The language server reports the error, for the text as it is being edited.
             summary = None
+        except VehicleInternalError as error:
+            summary = None
+            self.signals.reading_crashed.emit(error)
         self.set_summary(summary)
 
     # Errors

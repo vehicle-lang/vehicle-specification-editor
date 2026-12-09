@@ -8,14 +8,15 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QComboBox, QVBoxLayout, QWidget
-from vehicle_lang.list import DatasetSummary, NetworkSummary, ParameterSummary, TypeSummary
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from vehicle_lang.list import DatasetSummary, NetworkSummary, ParameterSummary, PropertySummary, TypeSummary
 
 from vehicle_gui.components.Card import Card
 from vehicle_gui.components.DeclarationHeading import DeclarationHeading
 from vehicle_gui.specification.FileField import FileField
 from vehicle_gui.specification.ParameterField import ParameterField
 from vehicle_gui.specification.SpecResources import SpecResources
+from vehicle_gui.theme.stylesheet import link
 
 
 class FilesCard(Card):
@@ -82,6 +83,48 @@ class RenderersCard(Card):
     def refresh(self) -> None:
         for name, (type_, combo) in self._combos.items():
             combo.setCurrentText(self._resources.renderer(name, type_.typeText))
+
+
+class PropertiesCard(Card):
+    """The properties declared, each with a link to its declaration in the editor."""
+
+    SHOWN = 8  # Shown at first; the rest after "Show all".
+
+    def __init__(self, properties: list[PropertySummary], show_line: Callable[[int], None]):
+        super().__init__("Properties", hint=f"{len(properties)} declared")
+        self.body.setSpacing(_DECLARATION_SPACING)
+        self._rows: list[QWidget] = []
+        for summary in sorted(properties, key=lambda summary: summary.provenance.lineno):
+            row = QWidget()
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(8)
+            layout.addWidget(DeclarationHeading(summary.name, summary.typeText), 1)
+            line = summary.provenance.lineno
+            show = QLabel(link(str(line), f"Line {line} ↗"))
+            show.setObjectName("ShowInEditor")
+            show.setToolTip("Show in the editor")
+            show.linkActivated.connect(lambda href: show_line(int(href)))
+            layout.addWidget(show, alignment=Qt.AlignmentFlag.AlignTop)
+            self.body.addWidget(row)
+            self._rows.append(row)
+        self._more = QLabel(link("all", f"Show all {len(properties)}"))
+        self._more.linkActivated.connect(lambda _href: self._show_all())
+        self.body.addWidget(self._more)
+        self._collapse()
+
+    def refresh(self) -> None:
+        pass
+
+    def _collapse(self) -> None:
+        for position, row in enumerate(self._rows):
+            row.setVisible(position < self.SHOWN)
+        self._more.setVisible(len(self._rows) > self.SHOWN)
+
+    def _show_all(self) -> None:
+        for row in self._rows:
+            row.show()
+        self._more.hide()
 
 
 # The space between one declaration and the next.

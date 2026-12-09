@@ -85,8 +85,9 @@ class VerificationResults(QObject):
         """
         names = {summary.name for summary in properties}
         self._properties = list(properties)
+        # Sub-properties are known from the declaration if its size is, else as they are found.
         self._sub_properties = {
-            summary.name: self._sub_properties.get(summary.name) or _known_sub_properties(summary)
+            summary.name: _known_sub_properties(summary) or self._sub_properties.get(summary.name, [])
             for summary in properties
             if _is_group(summary)
         }
@@ -145,10 +146,11 @@ class VerificationResults(QObject):
     def group_counts(self, name: str) -> Counter[Status]:
         return Counter(self.result(address).status for address in self.sub_properties(name))
 
-    def counts(self) -> Counter[Status]:
+    def counts(self, finished_only: bool = False) -> Counter[Status]:
         """
         How many properties have each status, counting each sub-property, and
-        counting a group whose sub-properties aren't known yet as one.
+        counting a group whose sub-properties aren't known yet as one. With
+        `finished_only`, those waiting or being checked count as not checked.
         """
         counts: Counter[Status] = Counter()
         for summary in self._properties:
@@ -158,7 +160,26 @@ class VerificationResults(QObject):
                 counts += self.group_counts(summary.name)
             else:
                 counts[self.group_status(summary.name)] += 1
+        if finished_only:
+            for status in (Status.QUEUED, Status.VERIFYING):
+                counts[Status.NOT_CHECKED] += counts.pop(status, 0)
         return counts
+
+    def finished(self) -> dict[PropertyAddress, PropertyResult]:
+        """The results of properties that have been checked, rather than waiting or being checked."""
+        return {
+            address: result
+            for address, result in self._results.items()
+            if result.status is not Status.NOT_CHECKED and not result.status.is_active
+        }
+
+    def restore(self, found: dict[PropertyAddress, PropertyResult]) -> None:
+        """Puts back results found before, e.g. when a specification is opened again."""
+        for address, result in found.items():
+            if address.propertyIndices:
+                self._result_for(address)  # Makes the sub-property known.
+            self._results[address] = result
+        self._schedule(structure=True)
 
     def has_results(self) -> bool:
         return any(result.status is not Status.NOT_CHECKED for result in self._results.values())

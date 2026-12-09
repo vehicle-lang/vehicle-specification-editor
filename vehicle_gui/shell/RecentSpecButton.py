@@ -1,20 +1,33 @@
+from collections import Counter
 from pathlib import Path
+from typing import Optional
 
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from vehicle_gui.components.ElidedLabel import ElidedLabel
 from vehicle_gui.theme.icons import icon
 from vehicle_gui.theme.stylesheet import mono_font
+from vehicle_gui.verification.LastResults import LastResults
+from vehicle_gui.verification.Status import Status
 
 
 class RecentSpecButton(QPushButton):
     """
-    A recent specification: its file name, with its folder underneath.
-    In a menu it is ticked if it is the open one; on the start screen it is
-    a card with a file icon.
+    A recent specification: its file name, with its folder underneath, and
+    its last results if it has any. In a menu it is ticked if it is the open
+    one; on the start screen it is a card with a file icon, and a dot for
+    each property.
     """
 
-    def __init__(self, path: Path, current: bool = False, card: bool = False, parent: QWidget | None = None):
+    def __init__(
+        self,
+        path: Path,
+        current: bool = False,
+        card: bool = False,
+        last_results: Optional[Counter[Status]] = None,
+        parent: QWidget | None = None,
+    ):
         super().__init__(parent)
         self.path = path
         self.setProperty("current", current)
@@ -24,7 +37,8 @@ class RecentSpecButton(QPushButton):
 
         name = QLabel(path.name)
         name.setObjectName("RecentSpecName")
-        folder = QLabel(display_folder(path.parent))
+        folder = ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)
+        folder.set_full_text(display_folder(path.parent))
         folder.setObjectName("RecentSpecFolder")
         folder.setFont(mono_font(base=folder.font()))
 
@@ -48,8 +62,11 @@ class RecentSpecButton(QPushButton):
             tick.setFixedWidth(14)
             layout.addWidget(tick)
         layout.addLayout(text, 1)
+        if last_results is not None:
+            layout.addSpacing(12)
+            layout.addWidget(LastResults(last_results, with_dots=card))
 
-        for label in self.findChildren(QLabel):
+        for label in self.findChildren(QWidget):
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setMinimumHeight(layout.sizeHint().height())
 

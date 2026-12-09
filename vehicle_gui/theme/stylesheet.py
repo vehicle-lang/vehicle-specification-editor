@@ -292,6 +292,10 @@ RecentSpecButton[card="true"]:hover {{
     color: {C.TEXT_SECONDARY};
     font-size: 11.5px;
 }}
+#LastResultsText {{
+    color: {C.TEXT_TERTIARY};
+    font-size: 12px;
+}}
 #RecentSpecTick {{
     color: {C.ACCENT_TEXT};
     font-weight: 700;
@@ -335,6 +339,46 @@ QPushButton[variant="primary"]:disabled, QPushButton[variant="secondary"]:disabl
     border-color: {C.DIVIDER};
     background: {C.FIELD};
     color: {C.NOT_CHECKED};
+}}
+
+/* The settings popover */
+#SettingsPopover {{
+    background: {C.SURFACE};
+    border: 1px solid {C.BORDER_STRONG};
+    border-radius: 12px;
+}}
+#SettingsTabRow {{
+    border: none;
+    border-bottom: 1px solid {C.DIVIDER};
+}}
+#SettingsFooter {{
+    border: none;
+    border-top: 1px solid {C.DIVIDER};
+}}
+#SettingsLabel {{
+    font-weight: 500;
+}}
+#SettingsHint {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 12px;
+}}
+#SettingsReset {{
+    font-size: 12px;
+}}
+#SettingsProblem {{
+    color: {C.ERROR_TEXT};
+    font-size: 12px;
+}}
+QSpinBox {{
+    min-height: 30px;
+    padding: 0 8px;
+    border: 1px solid {C.FIELD_BORDER};
+    border-radius: 8px;
+    background: {C.FIELD};
+}}
+QSpinBox:focus {{
+    border-color: {C.ACCENT};
+    background: {C.SURFACE};
 }}
 
 /* Start screen */

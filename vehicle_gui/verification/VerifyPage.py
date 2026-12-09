@@ -29,6 +29,7 @@ class VerifyPage(QStackedWidget):
         self._results = results
         self._empty = _EmptyState()
         self.list = PropertyList(results)
+        self.run_buttons = self.list.run_buttons
         self.panel = PropertyPanel(results, rendering)
 
         content = QWidget()
