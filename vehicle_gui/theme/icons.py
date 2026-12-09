@@ -14,6 +14,7 @@ _PATHS = {
     "chevron-right": '<path d="M9.5 6l6 6-6 6"/>',
     "warning": '<path d="M12 9v4M12 17h.01"/>'
                '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+    "stop": '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="COLOUR"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     "alert": '<path d="M12 6.5v7"/><path d="M12 17.5v.01"/>',
     "document": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>'
@@ -70,5 +71,7 @@ def icon_file(name: str, colour: str, stroke_width: float = 1.8) -> str:
 def _svg(name: str, colour: str, stroke_width: float) -> str:
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{colour}" '
-        f'stroke-width="{stroke_width}" stroke-linecap="round" stroke-linejoin="round">{_PATHS[name]}</svg>'
+        f'stroke-width="{stroke_width}" stroke-linecap="round" stroke-linejoin="round">'
+        # A shape filled in the icon's colour says so with COLOUR.
+        f'{_PATHS[name].replace("COLOUR", colour)}</svg>'
     )

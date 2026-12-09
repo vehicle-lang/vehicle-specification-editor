@@ -54,6 +54,9 @@ class VerifyPage(QStackedWidget):
     def show_specification(self, path: Optional[Path], summary: Optional[SpecificationSummary]) -> None:
         self.panel.show_specification(path, summary)
 
+    def set_cache(self, cache: Optional[Path]) -> None:
+        self.panel.set_cache(cache)
+
     def set_running(self, running: bool) -> None:
         self.panel.set_can_verify(not running)
 

@@ -42,6 +42,12 @@ class Colors:
     RUNNING_TRACK = "#C9D8FA"
     NOT_CHECKED = "#B8BEC8"
 
+    # The Details tab's query tree: a dotted canvas, with dark operators between the cards.
+    CANVAS = "#F3F5F8"
+    CANVAS_DOT = "#D3D8E0"
+    OPERATOR = "#343A46"
+    EDGE = "#A9B0BC"
+
     SELECTED_BACKGROUND = "#EAF1FE"
     SELECTED_BORDER = "#9DBBF7"
 
@@ -52,3 +58,7 @@ class Colors:
 
     ERROR_TEXT = "#A8231A"
     ERROR_BACKGROUND = "#FEECEB"
+    ERROR_BORDER = "#EFA49D"
+    ERROR_HOVER = "#FCDAD6"
+    # A field that still needs filling in.
+    MISSING_BACKGROUND = "#FEF7F6"

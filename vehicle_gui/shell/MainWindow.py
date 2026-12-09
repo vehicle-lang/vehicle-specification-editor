@@ -20,6 +20,7 @@ from vehicle_gui.specification.SpecificationView import SpecificationView
 from vehicle_gui.specification.ServerDocument import ServerDocument
 from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.error_handling import show_failure
+from vehicle_gui.verification.CurrentInputs import CurrentInputs
 from vehicle_gui.verification.VerificationResults import VerificationResults
 from vehicle_gui.verification.VerificationRunner import VerificationRunner
 from vehicle_gui.verification.VerifyLauncher import VerifyLauncher
@@ -50,8 +51,9 @@ class MainWindow(QMainWindow):
         self.files = SpecFiles(self, self.spec_view.editor, self._model, self._recent)
         self._language_client = LanguageClient(parent=self)
         self._server_document = ServerDocument(self._language_client, self.files.document, self._model, self)
+        self._inputs = CurrentInputs(self.files.document, self.resources, self)
         self._launcher = VerifyLauncher(
-            self, self._model, self.files, self.resources, self._results, self._runner
+            self, self._model, self.files, self.resources, self._inputs, self._results, self._runner
         )
 
         self._file_actions = self._create_file_actions()
@@ -131,6 +133,7 @@ class MainWindow(QMainWindow):
         self._verify_page.stop_requested.connect(self._runner.stop)
         self._verify_page.line_requested.connect(self._show_line)
         self._runner.event_received.connect(self._results.handle_event)
+        self._inputs.changed.connect(self._results.set_current_inputs)
         self._runner.failed.connect(lambda error: show_failure(error, title="Verification failed", parent=self))
         self._runner.running_changed.connect(self._on_running_changed)
 
@@ -162,6 +165,9 @@ class MainWindow(QMainWindow):
         # Results and settings belong to a specification.
         self._runner.wait_for_stop()
         self._results.clear()
+        self._results.set_current_inputs(self._inputs.current())
+        project = self._model.get_project()
+        self._verify_page.set_cache(project.cache_dir if project is not None else None)
         self._switcher.set_current_spec(path)
         self.setWindowTitle(f"{path.name} – Vehicle" if path else "Vehicle")
         self._show_verify_settings(self._launcher.settings())

@@ -1,9 +1,11 @@
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from vehicle_lang.verify import QueryFailure, Witness
 
+from vehicle_gui.verification.QueryRun import QueryRun
+from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status
 
 
@@ -18,6 +20,8 @@ class PropertyResult:
     duration: Optional[float] = None  # How long it took, in seconds, once finished.
     witness: Optional[Witness] = None  # A counter-example if it fails; for an `exists`, why it holds.
     failure: Optional[QueryFailure] = None  # Why the solver couldn't decide it.
+    queries: dict[int, QueryRun] = field(default_factory=dict)  # The queries the solver was given, by number.
+    inputs: Optional[RunInputs] = None  # What it was verified with.
 
     def elapsed(self) -> Optional[float]:
         """How long it took, or has taken so far, in seconds."""

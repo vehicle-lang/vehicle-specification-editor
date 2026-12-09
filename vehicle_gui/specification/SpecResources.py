@@ -46,6 +46,10 @@ class SpecResources(QObject):
 
     # The choices
 
+    def choices(self) -> ResourceChoices:
+        """A copy of everything chosen."""
+        return ResourceChoices.from_json(self._choices.to_json())
+
     def network(self, name: str) -> Optional[Path]:
         return self._choices.networks.get(name)
 
@@ -63,19 +67,18 @@ class SpecResources(QObject):
             return chosen or ""
         return available[0]
 
-    def set_network(self, name: str, path: Path) -> None:
-        self._choices.networks[name] = path
+    def set_network(self, name: str, path: Optional[Path]) -> None:
+        """Chooses the network's file, or clears the choice if `path` is None."""
+        _set_or_clear(self._choices.networks, name, path)
         self._save()
 
-    def set_dataset(self, name: str, path: Path) -> None:
-        self._choices.datasets[name] = path
+    def set_dataset(self, name: str, path: Optional[Path]) -> None:
+        """Chooses the dataset's file, or clears the choice if `path` is None."""
+        _set_or_clear(self._choices.datasets, name, path)
         self._save()
 
     def set_parameter(self, name: str, value: Optional[ParameterValue]) -> None:
-        if value is None:
-            self._choices.parameters.pop(name, None)
-        else:
-            self._choices.parameters[name] = value
+        _set_or_clear(self._choices.parameters, name, value)
         self._save()
 
     def set_renderer(self, type_name: str, renderer: str) -> None:
@@ -126,3 +129,10 @@ class SpecResources(QObject):
         if self._project is not None:
             self._project.save_resource_choices(self._choices)
         self.changed.emit()
+
+
+def _set_or_clear(choices: dict, name: str, value) -> None:
+    if value is None:
+        choices.pop(name, None)
+    else:
+        choices[name] = value

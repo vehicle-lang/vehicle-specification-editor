@@ -19,6 +19,7 @@ class ResultView(QStackedWidget):
 
     verify_requested = pyqtSignal(str)  # The property's name.
     longer_limit_requested = pyqtSignal(str)
+    stop_requested = pyqtSignal()
     address_chosen = pyqtSignal(object)  # PropertyAddress
 
     def __init__(self, results: VerificationResults, rendering: WitnessRendering, parent: QWidget | None = None):
@@ -42,6 +43,7 @@ class ResultView(QStackedWidget):
         self._undecided.longer_limit_requested.connect(lambda: self.longer_limit_requested.emit(self._name))
         self._group.longer_limit_requested.connect(lambda: self.longer_limit_requested.emit(self._name))
         self._group.address_chosen.connect(self.address_chosen)
+        self._running.stop_requested.connect(self.stop_requested)
 
     def set_can_verify(self, can_verify: bool) -> None:
         for card in self._cards:

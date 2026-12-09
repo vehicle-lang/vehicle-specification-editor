@@ -1,7 +1,7 @@
 from typing import Optional
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 from vehicle_lang.verify import Witness, WitnessValue
 
 from vehicle_gui.components.DeclarationHeading import DeclarationHeading
@@ -47,6 +47,8 @@ class _VariableBox(QFrame):
     def __init__(self, heading: QWidget, chooser: QWidget | None, content: QWidget):
         super().__init__()
         self.setObjectName("VariableBox")
+        # As tall as its contents, not stretched to fill the card.
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         header = QFrame()
         header.setObjectName("VariableBoxHeader")
         header_layout = QHBoxLayout(header)

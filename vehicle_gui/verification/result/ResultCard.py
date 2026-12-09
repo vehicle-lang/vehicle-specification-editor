@@ -7,12 +7,12 @@ from vehicle_gui.verification.StatusStyle import paint_status_icon
 
 
 class ResultCard(QFrame):
-    """A white card filling the Result tab, with a title bar; add its contents to `body`."""
+    """The Result tab's content, under a title bar if it has a title; add its contents to `body`."""
 
-    def __init__(self, title: str = "Result", parent: QWidget | None = None):
+    def __init__(self, title: str | None = None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("ResultCard")
-        self.title = QLabel(title)
+        self.title = QLabel(title or "")
         self.title.setObjectName("ResultCardTitle")
         self.count = QLabel()
         self.count.setObjectName("ResultCardCount")
@@ -36,6 +36,7 @@ class ResultCard(QFrame):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(title_bar)
+        title_bar.setVisible(title is not None)
         layout.addLayout(self.body, 1)
         # The card's buttons that start a verification, disabled while one runs.
         self.verify_buttons: list[QPushButton] = []

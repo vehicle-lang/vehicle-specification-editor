@@ -298,7 +298,7 @@ RecentSpecButton[card="true"]:hover {{
 }}
 
 /* Ordinary buttons */
-QPushButton[variant="primary"], QPushButton[variant="secondary"] {{
+QPushButton[variant="primary"], QPushButton[variant="secondary"], QPushButton[variant="danger"] {{
     min-height: 34px;
     padding: 0 16px;
     border-radius: 8px;
@@ -320,6 +320,16 @@ QPushButton[variant="secondary"] {{
 }}
 QPushButton[variant="secondary"]:hover {{
     background: {C.HOVER};
+}}
+QPushButton[variant="danger"] {{
+    border: 1px solid {C.ERROR_BORDER};
+    background: {C.ERROR_BACKGROUND};
+    color: {C.ERROR_TEXT};
+    font-weight: 600;
+}}
+QPushButton[variant="danger"]:hover {{
+    border-color: {C.ERROR_TEXT};
+    background: {C.ERROR_HOVER};
 }}
 QPushButton[variant="primary"]:disabled, QPushButton[variant="secondary"]:disabled {{
     border-color: {C.DIVIDER};
@@ -453,6 +463,10 @@ QLineEdit:focus, QComboBox:focus, QComboBox:on {{
 QLineEdit::placeholder {{
     color: {C.UNDECIDED};
 }}
+QLineEdit[missing="true"] {{
+    border-color: {C.ERROR_BORDER};
+    background: {C.MISSING_BACKGROUND};
+}}
 QLineEdit[invalid="true"] {{
     border-color: #D92D20;
     background: #FEF3F2;
@@ -491,8 +505,8 @@ QComboBox QAbstractItemView {{
     font-weight: 500;
 }}
 #FileField[missing="true"] {{
-    border: 1px dashed #E9A39D;
-    background: #FEF7F6;
+    border: 1px solid {C.ERROR_BORDER};
+    background: {C.MISSING_BACKGROUND};
 }}
 #FileFieldName[missing="true"] {{
     color: {C.ERROR_TEXT};
@@ -511,6 +525,21 @@ QComboBox QAbstractItemView {{
 #FieldButton:hover {{
     border-color: {C.ACCENT_BORDER};
     background: {C.ACCENT_SOFT};
+}}
+#FieldClearButton {{
+    min-height: 24px;
+    min-width: 24px;
+    max-width: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: {C.TEXT_SECONDARY};
+    font-size: 16px;
+}}
+#FieldClearButton:hover {{
+    background: {C.HOVER};
+    color: {C.TEXT};
 }}
 #LinkButton {{
     border: none;
@@ -543,10 +572,14 @@ QComboBox QAbstractItemView {{
 }}
 
 /* Verify page: the property list */
-#PropertyList, #PropertyHeader, #ResultCard {{
+#PropertyList, #PropertyHeader, #PropertyBody {{
     background: {C.SURFACE};
     border: 1px solid {C.BORDER};
     border-radius: 10px;
+}}
+#ResultCard {{
+    background: transparent;
+    border: none;
 }}
 #PropertyListTop {{
     border-bottom: 1px solid {C.DIVIDER};
@@ -554,10 +587,6 @@ QComboBox QAbstractItemView {{
 #PropertyListTitle {{
     font-size: 14px;
     font-weight: 600;
-}}
-#PropertyListSummary {{
-    color: {C.TEXT_SECONDARY};
-    font-size: 12px;
 }}
 #SegmentedControl {{
     background: {C.HOVER};
@@ -628,10 +657,13 @@ QComboBox QAbstractItemView {{
     color: {C.TEXT_TERTIARY};
 }}
 #PropertyTabRow {{
-    border-top: 1px solid {C.DIVIDER};
+    border: none;
+    border-bottom: 1px solid {C.DIVIDER};
 }}
 #PropertyTabs::tab {{
     min-height: 34px;
+    /* Room for the label in bold, which Qt doesn't allow for when the tab is chosen. */
+    min-width: 60px;
     padding: 0 14px;
     border: none;
     border-bottom: 2px solid transparent;
@@ -774,6 +806,87 @@ QComboBox QAbstractItemView {{
     background: {C.FIELD};
     border: 1px solid {C.DIVIDER};
     border-radius: 8px;
+}}
+
+/* Verify page: the Details tab */
+#DetailsView {{
+    background: transparent;
+    border: none;
+}}
+#QueryTree {{
+    border: none;
+    border-bottom-left-radius: 10px;
+}}
+#ZoomButton {{
+    min-height: 26px;
+    min-width: 26px;
+    padding: 0 8px;
+    border: 1px solid {C.BORDER_STRONG};
+    border-radius: 6px;
+    background: {C.SURFACE};
+    color: {C.TEXT};
+    font-size: 13px;
+    font-weight: 600;
+}}
+#ZoomButton:hover {{
+    background: {C.HOVER};
+}}
+#DetailsSide, #QueryPanel {{
+    background: {C.SURFACE};
+    border: none;
+    border-bottom-right-radius: 10px;
+}}
+#DetailsSide {{
+    border-left: 1px solid {C.BORDER};
+}}
+#QueryPanelTitle {{
+    font-size: 15px;
+    font-weight: 600;
+}}
+#QueryPanelTime {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 12px;
+}}
+#QueryPill {{
+    padding: 2px 8px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: {C.TEXT_SECONDARY};
+    background: {C.UNDECIDED_BACKGROUND};
+}}
+#QueryPill[status="UNSATISFIABLE"] {{
+    color: {C.HOLDS_TEXT};
+    background: {C.HOLDS_BACKGROUND};
+}}
+#QueryPill[status="SATISFIABLE"] {{
+    color: {C.FAILS_TEXT};
+    background: {C.FAILS_BACKGROUND};
+}}
+#QueryPill[status="SOLVING"], #QueryPill[status="QUEUED"] {{
+    color: {C.ACCENT_TEXT};
+    background: {C.ACCENT_SOFT};
+}}
+#QueryPill[status="TIMED_OUT"], #QueryPill[status="FAILED"] {{
+    color: {C.UNDECIDED_TEXT};
+}}
+#QueryText, #AnswerValues {{
+    background: {C.FIELD};
+    border: 1px solid {C.DIVIDER};
+    border-radius: 8px;
+}}
+#AnswerValues::item {{
+    min-height: 22px;
+}}
+#AnswerFilter {{
+    min-height: 28px;
+    padding: 0 8px;
+    border: 1px solid {C.FIELD_BORDER};
+    border-radius: 6px;
+    background: {C.SURFACE};
+}}
+#AnswerFilter:focus {{
+    border-color: {C.ACCENT_BORDER};
 }}
 
 /* Scroll bars: a thin rounded handle on no track, like the rest of the theme */

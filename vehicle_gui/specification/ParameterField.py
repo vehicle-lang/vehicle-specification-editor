@@ -12,15 +12,19 @@ class ParameterField(QLineEdit):
     """
     Enters a parameter's value. The value is read when editing finishes; if it
     isn't a value of the parameter's type, the field is marked and says why.
+    A required parameter, one that can't be inferred, is marked while empty.
     """
 
     value_changed = pyqtSignal(object)  # The new value, or None if cleared.
 
-    def __init__(self, type_text: str, inferable: bool, parent: QWidget | None = None):
+    def __init__(self, type_text: str, required: bool, parent: QWidget | None = None):
         super().__init__(parent)
         self._type_text = type_text
-        self.setPlaceholderText("Inferred from the datasets if left empty" if inferable else f"A value of type {type_text}")
+        self._required = required
+        self.setPlaceholderText(f"A value of type {type_text}" if required else "Inferred from the datasets if left empty")
         self.editingFinished.connect(self._read_value)
+        self.textChanged.connect(self._show_missing)
+        self._show_missing()
 
     def show_value(self, value: Optional[ParameterValue]) -> None:
         self.setText("" if value is None else _format(value))
@@ -39,6 +43,9 @@ class ParameterField(QLineEdit):
             return
         self._show_problem(None)
         self.value_changed.emit(value)
+
+    def _show_missing(self) -> None:
+        set_style_property(self, "missing", self._required and not self.text().strip())
 
     def _show_problem(self, problem: Optional[str]) -> None:
         self.setToolTip(problem or "")

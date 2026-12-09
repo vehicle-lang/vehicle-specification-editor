@@ -41,6 +41,9 @@ def test_choices_are_kept_per_specification(projects: Path) -> None:
     _open(model, acas)
     assert resources.network("acasXu") == Path("/n/acas.onnx")
 
+    resources.set_network("acasXu", None)
+    assert resources.missing() == ["acasXu"]
+
 
 def test_a_new_specification_keeps_its_choices_when_first_saved(projects: Path) -> None:
     model = SpecificationModel()

@@ -10,6 +10,7 @@ from vehicle_lang.verify import (
     PropertyAddress,
     PropertyFinish,
     PropertyStart,
+    QueryAddress,
     QueryError,
     QueryFinish,
     QueryStart,
@@ -19,6 +20,8 @@ from vehicle_lang.verify import (
 
 from vehicle_gui.project.VerifySettings import VerifySettings
 from vehicle_gui.verification.PropertyResult import PropertyResult
+from vehicle_gui.verification.QueryRun import QueryRun
+from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status, combined_status
 
 
@@ -40,7 +43,9 @@ class VerificationResults(QObject):
     verified if their number isn't known beforehand.
 
     Kept across runs, so that verifying one property leaves the others'
-    results. Changes are announced at most about ten times a second, so
+    results. Each result remembers the inputs it was found with, so that
+    results found with other inputs than the current ones are known to be
+    possibly out of date. Changes are announced at most about ten times a second, so
     that a group of hundreds of sub-properties doesn't flood the views.
     """
 
@@ -58,7 +63,8 @@ class VerificationResults(QObject):
         # For a group whose sub-properties aren't known yet: how far its run has got.
         self._group_status: dict[str, Status] = {}
         self._settings = VerifySettings()
-        self.out_of_date = False
+        self._run_inputs: Optional[RunInputs] = None  # What the latest run verifies with.
+        self._current_inputs: Optional[RunInputs] = None
 
         self._structure_dirty = False
         self._timer = QTimer(self)
@@ -75,11 +81,8 @@ class VerificationResults(QObject):
     def set_properties(self, properties: list[PropertySummary]) -> None:
         """
         The specification's properties, after it is opened or saved. Results
-        for properties that are still there are kept, but marked as possibly
-        out of date if the specification has changed since they were found.
+        for properties that are still there are kept.
         """
-        if self.has_results() and properties != self._properties:
-            self.out_of_date = True
         names = {summary.name for summary in properties}
         self._properties = list(properties)
         self._sub_properties = {
@@ -99,7 +102,14 @@ class VerificationResults(QObject):
         self._sub_properties = {}
         self._results = {}
         self._group_status = {}
-        self.out_of_date = False
+        self._schedule(structure=True)
+
+    def reset(self) -> None:
+        """Forgets every result, keeping the properties, as if none had been verified."""
+        self._results = {}
+        self._group_status = {}
+        names = {summary.name: summary for summary in self._properties}
+        self._sub_properties = {name: _known_sub_properties(names[name]) for name in self._sub_properties}
         self._schedule(structure=True)
 
     def summary(self, name: str) -> Optional[PropertySummary]:
@@ -153,15 +163,37 @@ class VerificationResults(QObject):
     def has_results(self) -> bool:
         return any(result.status is not Status.NOT_CHECKED for result in self._results.values())
 
+    # Whether results are out of date
+
+    def set_current_inputs(self, inputs: RunInputs) -> None:
+        """What a verification started now would use, e.g. after the specification is edited."""
+        self._current_inputs = inputs
+        self._schedule()
+
+    def changes(self) -> list[str]:
+        """
+        What has changed since results were found, e.g. ["the specification"];
+        empty if every result was found with the current inputs.
+        """
+        current = self._current_inputs
+        changes: dict[str, None] = {}  # In order, without repeats.
+        if current is None:
+            return []
+        for result in self._results.values():
+            if result.status is not Status.NOT_CHECKED and result.inputs is not None and result.inputs != current:
+                changes.update(dict.fromkeys(current.changes_since(result.inputs)))
+        return list(changes)
+
     @property
     def running(self) -> bool:
         return any(status.is_active for status in self.counts())
 
     # A run
 
-    def mark_queued(self, names: Iterable[str], settings: VerifySettings) -> None:
-        """Marks properties as waiting to be verified, forgetting what was found before."""
+    def mark_queued(self, names: Iterable[str], settings: VerifySettings, inputs: RunInputs) -> None:
+        """Marks properties as waiting to be verified with the inputs, forgetting what was found before."""
         self._settings = settings
+        self._run_inputs = inputs
         names = set(names)
         for summary in self._properties:
             if summary.name not in names:
@@ -172,8 +204,6 @@ class VerificationResults(QObject):
                     self._results[address] = self._new_result(Status.QUEUED)
             else:
                 self._results[scalar_address(summary.name)] = self._new_result(Status.QUEUED)
-        if names >= {summary.name for summary in self._properties}:
-            self.out_of_date = False
         self._schedule()
 
     def stop(self) -> None:
@@ -201,11 +231,22 @@ class VerificationResults(QObject):
                 # A property whose solver couldn't decide a query stays undecided.
                 if result.status is not Status.UNDECIDED or not event.verified:
                     result.finish(Status.HOLDS if event.verified else Status.FAILS)
+            case QueryStart():
+                address = event.queryAddress
+                self._result_for(address.property).queries[address.queryID] = QueryRun()
+            case QueryFinish():
+                run = self._query_run(event.queryAddress)
+                run.satisfiable = event.satisfied
+                run.assignment = event.assignment
+                run.finish()
             case QueryError():
+                run = self._query_run(event.queryAddress)
+                run.failure = event.failure
+                run.finish()
                 result = self._result_for(event.queryAddress.property)
                 result.failure = event.failure
                 result.finish(Status.UNDECIDED)
-            case QueryStart() | QueryFinish() | VerificationStart() | VerificationFinish():
+            case VerificationStart() | VerificationFinish():
                 return
         self._schedule()
 
@@ -219,9 +260,12 @@ class VerificationResults(QObject):
             self._results[address] = self._new_result(Status.QUEUED)
         return self._results[address]
 
+    def _query_run(self, address: QueryAddress) -> QueryRun:
+        return self._result_for(address.property).queries.setdefault(address.queryID, QueryRun())
+
     def _new_result(self, status: Status) -> PropertyResult:
         solver = self._settings.solver.name if self._settings.solver is not None else "The solver"
-        return PropertyResult(status=status, solver=solver, timeout=self._settings.timeout)
+        return PropertyResult(status=status, solver=solver, timeout=self._settings.timeout, inputs=self._run_inputs)
 
     # Notifying
 

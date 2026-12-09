@@ -27,7 +27,7 @@ class FilesCard(Card):
         declarations: list[NetworkSummary] | list[DatasetSummary],
         file_filter: str,
         chosen: Callable[[str], Optional[Path]],
-        choose: Callable[[str, Path], None],
+        choose: Callable[[str, Optional[Path]], None],
     ):
         super().__init__(title)
         self.body.setSpacing(_DECLARATION_SPACING)
@@ -36,6 +36,7 @@ class FilesCard(Card):
         for declaration in declarations:
             field = FileField(f"Choose a file for {declaration.name}", file_filter)
             field.file_chosen.connect(lambda path, name=declaration.name: choose(name, path))
+            field.cleared.connect(lambda name=declaration.name: choose(name, None))
             self.body.addLayout(_declaration(declaration.name, declaration.typeText, field))
             self._fields[declaration.name] = field
 
@@ -51,7 +52,7 @@ class ParametersCard(Card):
         self._resources = resources
         self._fields: dict[str, ParameterField] = {}
         for parameter in parameters:
-            field = ParameterField(parameter.typeText, parameter.inferable)
+            field = ParameterField(parameter.typeText, required=not parameter.inferable)
             field.value_changed.connect(lambda value, name=parameter.name: resources.set_parameter(name, value))
             self.body.addLayout(_declaration(parameter.name, parameter.typeText, field))
             self._fields[parameter.name] = field

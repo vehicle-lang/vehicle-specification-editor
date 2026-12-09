@@ -14,12 +14,15 @@ from vehicle_lang.verify import (
     SolverTimedOut,
 )
 
+from vehicle_gui.project.ResourceChoices import ResourceChoices
 from vehicle_gui.project.VerifySettings import VerifySettings
+from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status, combined_status
 from vehicle_gui.verification.VerificationResults import VerificationResults, display_name, scalar_address
 
 _HERE = Provenance(1, 1, 1, 2)
 SETTINGS = VerifySettings(solver=Path("/usr/bin/Marabou"), timeout=120)
+INPUTS = RunInputs.of("@property p : Bool", ResourceChoices())
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -49,7 +52,7 @@ def test_a_group_fails_if_any_sub_property_fails() -> None:
 def test_a_run_takes_properties_from_waiting_to_decided() -> None:
     results = _results(_property("p1"), _property("p2"))
     p1, p2 = scalar_address("p1"), scalar_address("p2")
-    results.mark_queued(["p1", "p2"], SETTINGS)
+    results.mark_queued(["p1", "p2"], SETTINGS, INPUTS)
     assert results.status(p1) is Status.QUEUED and results.running
 
     results.handle_event(PropertyStart(p1))
@@ -69,7 +72,7 @@ def test_a_run_takes_properties_from_waiting_to_decided() -> None:
 def test_a_timeout_leaves_the_property_undecided() -> None:
     results = _results(_property("p"))
     address = scalar_address("p")
-    results.mark_queued(["p"], SETTINGS)
+    results.mark_queued(["p"], SETTINGS, INPUTS)
     results.handle_event(PropertyStart(address))
     results.handle_event(QueryError(QueryAddress(1, address), SolverTimedOut(command=("marabou",))))
     results.handle_event(PropertyFinish(address, verified=True))
@@ -80,7 +83,7 @@ def test_a_timeout_leaves_the_property_undecided() -> None:
 def test_sub_properties_are_found_as_they_are_verified() -> None:
     results = _results(_property("robust", dimensions=None))
     assert results.is_group("robust") and results.sub_properties("robust") == []
-    results.mark_queued(["robust"], SETTINGS)
+    results.mark_queued(["robust"], SETTINGS, INPUTS)
     assert results.counts() == {Status.QUEUED: 1}
 
     results.handle_event(MultiPropertyStart("robust"))
@@ -103,7 +106,7 @@ def test_known_dimensions_give_sub_properties_before_a_run() -> None:
 
 def test_stopping_a_run_unmarks_what_it_did_not_reach() -> None:
     results = _results(_property("p1"), _property("p2"))
-    results.mark_queued(["p1", "p2"], SETTINGS)
+    results.mark_queued(["p1", "p2"], SETTINGS, INPUTS)
     results.handle_event(PropertyStart(scalar_address("p1")))
     results.handle_event(PropertyFinish(scalar_address("p1"), verified=True))
     results.stop()
@@ -112,28 +115,48 @@ def test_stopping_a_run_unmarks_what_it_did_not_reach() -> None:
 
 def test_results_are_kept_for_one_property_when_another_is_verified() -> None:
     results = _results(_property("p1"), _property("p2"))
-    results.mark_queued(["p1"], SETTINGS)
+    results.mark_queued(["p1"], SETTINGS, INPUTS)
     results.handle_event(PropertyFinish(scalar_address("p1"), verified=False))
-    results.mark_queued(["p2"], SETTINGS)
+    results.mark_queued(["p2"], SETTINGS, INPUTS)
     assert results.status(scalar_address("p1")) is Status.FAILS
 
 
-def test_results_become_out_of_date_when_the_properties_change() -> None:
+def test_results_become_out_of_date_when_what_they_were_found_with_changes() -> None:
     results = _results(_property("p1"), _property("p2"))
-    results.mark_queued(["p1", "p2"], SETTINGS)
+    results.set_current_inputs(INPUTS)
+    results.mark_queued(["p1"], SETTINGS, INPUTS)
     results.handle_event(PropertyFinish(scalar_address("p1"), verified=True))
-    results.set_properties([_property("p1")])
-    assert results.out_of_date
+    assert results.changes() == []
+
+    edited = RunInputs.of("@property p : Bool -- edited", ResourceChoices(parameters={"eps": 0.1}))
+    results.set_current_inputs(edited)
+    assert results.changes() == ["the specification", "the parameters"]
     assert results.status(scalar_address("p1")) is Status.HOLDS
-    results.mark_queued(["p1"], SETTINGS)
-    assert not results.out_of_date
+
+    # Undoing the edit brings them back up to date.
+    results.set_current_inputs(INPUTS)
+    assert results.changes() == []
+
+    results.set_current_inputs(edited)
+    results.mark_queued(["p1"], SETTINGS, edited)
+    results.handle_event(PropertyFinish(scalar_address("p1"), verified=True))
+    assert results.changes() == []
+
+
+def test_clearing_results_keeps_the_properties() -> None:
+    results = _results(_property("p1"), _property("robust", dimensions=[2]))
+    results.mark_queued(["p1", "robust"], SETTINGS, INPUTS)
+    results.handle_event(PropertyFinish(scalar_address("p1"), verified=False))
+    results.reset()
+    assert results.counts() == {Status.NOT_CHECKED: 3}
+    assert len(results.sub_properties("robust")) == 2
 
 
 def test_changes_are_announced_together() -> None:
     results = _results(_property("p"))
     seen = []
     results.changed.connect(lambda: seen.append(True))
-    results.mark_queued(["p"], SETTINGS)
+    results.mark_queued(["p"], SETTINGS, INPUTS)
     results.handle_event(PropertyStart(scalar_address("p")))
     assert seen == []
     results.flush()

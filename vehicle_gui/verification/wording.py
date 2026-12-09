@@ -10,11 +10,14 @@ from vehicle_gui.verification.StatusStyle import format_duration
 
 
 def subtitle(result: PropertyResult) -> str:
-    """One line under a property's name saying what was found, e.g. "Proved by Marabou in 2.5 s"."""
+    """
+    One line under a property's name saying what was found, e.g. "Proved by
+    Marabou in 2.5 s"; empty when its status says all there is to say.
+    """
     duration = format_duration(result.elapsed())
     match result.status:
         case Status.NOT_CHECKED:
-            return "Not checked yet"
+            return ""
         case Status.QUEUED:
             return "Waiting for the properties before it"
         case Status.VERIFYING:
@@ -28,10 +31,10 @@ def subtitle(result: PropertyResult) -> str:
 
 
 def group_subtitle(counts: Counter[Status], status: Status) -> str:
-    """E.g. "37 of 500 sub-properties fail"."""
+    """E.g. "37 of 500 sub-properties fail"; empty when its status says all there is to say."""
     total = sum(counts.values())
     if total == 0:
-        return "Not checked yet" if status is Status.NOT_CHECKED else "Finding its sub-properties"
+        return "" if status is Status.NOT_CHECKED else "Finding its sub-properties"
     if counts[Status.FAILS]:
         return f"{counts[Status.FAILS]} of {total} sub-properties fail"
     if counts[Status.HOLDS] == total:
@@ -41,7 +44,9 @@ def group_subtitle(counts: Counter[Status], status: Status) -> str:
         return f"{done} of {total} sub-properties checked"
     if counts[Status.UNDECIDED]:
         return f"{counts[Status.UNDECIDED]} of {total} sub-properties undecided"
-    return f"{total} sub-properties, not checked yet"
+    if counts[Status.HOLDS]:
+        return f"{counts[Status.HOLDS]} of {total} sub-properties hold"
+    return f"{total} sub-properties"
 
 
 def undecided_reason(result: PropertyResult, name: str) -> str:

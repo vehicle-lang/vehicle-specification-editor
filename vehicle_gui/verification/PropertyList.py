@@ -1,8 +1,7 @@
-from collections import Counter
 from typing import Optional
 
 from PyQt6.QtCore import QItemSelectionModel, QModelIndex, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QAbstractItemView, QFrame, QHBoxLayout, QLabel, QTreeView, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QAbstractItemView, QFrame, QLabel, QTreeView, QVBoxLayout, QWidget
 from vehicle_lang.verify import PropertyAddress
 
 from vehicle_gui.components.SegmentedControl import SegmentedControl
@@ -33,10 +32,9 @@ class PropertyList(QFrame):
         self.setFixedWidth(self.WIDTH)
         self._results = results
 
-        self._summary = QLabel()
-        self._summary.setObjectName("PropertyListSummary")
         self._bar = SummaryBar()
-        self._filters = SegmentedControl([filter_.value for filter_ in _FILTERS])
+        # Two by two, so that each has room for a count in the thousands.
+        self._filters = SegmentedControl([filter_.value for filter_ in _FILTERS], columns=2)
         self._filters.chosen.connect(lambda position: self._filter.set_filter(_FILTERS[position]))
 
         self._model = PropertyListModel(results, self)
@@ -78,17 +76,12 @@ class PropertyList(QFrame):
     def _build_top(self) -> QWidget:
         title = QLabel("Properties")
         title.setObjectName("PropertyListTitle")
-        heading = QHBoxLayout()
-        heading.addWidget(title)
-        heading.addStretch()
-        heading.addWidget(self._summary)
-
         top = QFrame()
         top.setObjectName("PropertyListTop")
         layout = QVBoxLayout(top)
         layout.setContentsMargins(12, 12, 12, 10)
         layout.setSpacing(10)
-        layout.addLayout(heading)
+        layout.addWidget(title)
         layout.addWidget(self._bar)
         layout.addWidget(self._filters)
         return top
@@ -134,10 +127,10 @@ class PropertyList(QFrame):
 
     def _on_results_changed(self) -> None:
         counts = self._results.counts()
-        self._summary.setText(_summary_text(counts))
         self._bar.show_counts(counts)
-        self._filters.set_label(1, f"Fails {counts[Status.FAILS]}")
-        self._filters.set_label(2, f"Holds {counts[Status.HOLDS]}")
+        for position, filter_ in enumerate(_FILTERS):
+            count = sum(number for status, number in counts.items() if filter_.accepts(status))
+            self._filters.set_label(position, f"{filter_.value} {count:,}")
         if self._results.running:
             self._ticker.start()
         else:
@@ -155,13 +148,3 @@ class PropertyList(QFrame):
             self._chosen = None
             self.choose_default()
 
-
-def _summary_text(counts: Counter[Status]) -> str:
-    total = sum(counts.values())
-    if total == 0:
-        return ""
-    if counts[Status.NOT_CHECKED] == total:
-        return f"{total} not checked"
-    other = total - counts[Status.HOLDS] - counts[Status.FAILS]
-    text = f"{counts[Status.HOLDS]} hold · {counts[Status.FAILS]} fail"
-    return text + (f" · {other} other" if other else "")

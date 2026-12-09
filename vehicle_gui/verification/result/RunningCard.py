@@ -1,5 +1,7 @@
+from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QProgressBar, QWidget
 
+from vehicle_gui.components.StopButton import StopButton
 from vehicle_gui.verification.PropertyResult import PropertyResult
 from vehicle_gui.verification.result.ResultCard import CentredMessage, ResultCard
 from vehicle_gui.verification.Status import Status
@@ -7,7 +9,9 @@ from vehicle_gui.verification.wording import format_seconds
 
 
 class RunningCard(ResultCard):
-    """A property being verified, or waiting to be: how long it has taken so far."""
+    """A property being verified, or waiting to be: how long it has taken so far, and a way to stop."""
+
+    stop_requested = pyqtSignal()
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent=parent)
@@ -20,6 +24,10 @@ class RunningCard(ResultCard):
         self._progress.setFixedSize(280, 6)
         self._message.extra.addWidget(self._progress, alignment=self._message.heading.alignment())
         self._note = self._message.text
+        stop = StopButton("Stop verifying")
+        stop.clicked.connect(self.stop_requested)
+        self._message.buttons.addWidget(stop)
+        self._message.finish_buttons()
         self.body.addWidget(self._message)
 
     def show_result(self, name: str, result: PropertyResult) -> None:

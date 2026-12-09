@@ -68,8 +68,8 @@ Artboards: *Spec*, *SpecErrors*, *Settings*.
 
 ### 4.1 Property list (left, 264px)
 
-- **Summary** at the top: "3 hold · 5 fail · 2 other" and a thin stacked bar (holds / fails / undecided / running).
-- **Filter**: All · Fails *n* · Holds *n* · Other.
+- **Summary** at the top: a thin stacked bar (holds / fails / undecided / running).
+- **Filter**: All *n* · Fails *n* · Holds *n* · Other *n*, two by two so that counts in the thousands fit.
 - **Rows**: status icon, name (monospace), time. No per-row Verify/Search buttons; actions live on the property screen and toolbar.
 - **Capability tag**: properties that can only be searched carry a "Search only" tag.
 - **Sub-properties** (properties declared over tensors, e.g. `robust : Vector Bool n` with `foreach`): an expandable **group row** (chevron, overall status, "37 of 500 fail"), with sub-properties (`robust[0]`, `robust[1]`, …) indented beneath. Counts in the summary and filters count sub-properties, not groups.
@@ -96,7 +96,7 @@ Never mentions queries. The card fills the area under the header.
 | Not proved (search only) | *SearchOnly* | "Search didn't find a counter-example. That makes one less likely, but doesn't prove that it holds." plus a "This property can't be verified" box with the reason and "Show in editor ↗". |
 | Group of sub-properties | *GroupView* | One square per sub-property in index order, coloured by status, clickable; legend with counts; failing sub-properties as links ("and 25 more"); undecided count with a shortcut to re-verify them with a longer limit. Header actions apply to all ("Search all 500", "Re-verify all 500"). |
 
-An **out-of-date banner** appears above the header when the spec or a network changed since the results were produced ("acasXu.vcl has changed since these results. They may be out of date." · Re-verify all). `vehicle_lang` detects this (`AlteredResourcesError`, `ResourceIntegrityError`); surface it as the banner, not as an error dialog at the next run.
+An **out-of-date banner** appears above the header when the spec's text (saved or not), its networks, datasets or parameters differ from what results were found with ("The specification and the parameters have changed since these results were found. They may be out of date." · Clear results · Re-verify all). Undoing the change hides it again. `vehicle_lang` also detects changed files (`AlteredResourcesError`, `ResourceIntegrityError`); surface those as the banner too, not as an error dialog at the next run.
 
 **What Search can prove**, used for wording throughout:
 
@@ -111,7 +111,7 @@ A `forall` property where Search finds nothing is **Not proved**, never "Holds".
 
 Selecting Details **replaces** the result card (it doesn't squeeze it to the side). Layout: query tree on the left, a panel for the selected node on the right (~400px).
 
-- **Tree** (*PropertyDetails*, *RunningDetails*): property → NOT → OR → queries, following the plan (see 6.3). Leaves show query number, status (Unsatisfiable / Satisfiable / Solving / Queued / Timed out / Not run / Not needed) and time. Updates live during a run. "Holds only if every query is unsatisfiable" as the hint for negated plans. Zoom to fit button.
+- **Tree** (*PropertyDetails*, *RunningDetails*): property → NOT → OR → queries, following the plan (see 6.3). Leaves show query number, status (Unsatisfiable / Satisfiable / Solving / Queued / Timed out / Not run / Not needed) and time. Updates live during a run. Operators are dark pills with a "?" whose tooltip says what they mean ("Holds only if every query below is unsatisfiable…" for NOT). Drawn on a dotted canvas: drag to move, scroll to zoom, with −, + and Fit buttons; it starts fitted and centred.
 - **Node panel tabs:**
   - **Query**: the generated query file in monospace with line numbers; Copy; "Open in external editor". For Search leaves this tab is **Search** and shows the search file (one per leaf).
   - **Solver answer**: the assignment for that query, keyed by the query's own variables, grouped into network inputs and network outputs, decimals with the exact fraction on hover, with a filter box (MNIST queries have 784 inputs). A link "Shown as counter-example #1 in your variables →" switches to the Result tab with that counter-example selected. Real example (property3): `x0 = -0.298553 … y4 = -0.017838`, in the network's normalised units, unlike the counter-example in the spec's variables.
@@ -172,7 +172,7 @@ Holds and fails use blue and orange (not green and red), and they differ in ligh
 | Witness variables carry their **type name** | To pick the renderer chosen for that type | Being added in `vehicle_lang`; until then `verification/witness_types.py` guesses it from the specification's text |
 | Witness values as numpy arrays | Renderers take `np.ndarray`; `DenseTensor` holds exact `Fraction`s | Convert in the GUI (`renderers/values.py`) |
 | **Per-property verifiability** and reason | "Search only" tag, disabled Verify with reason, readiness line | Discovered at compile time; compile each property separately so one non-linear property doesn't fail the whole spec. Compilation is assumed quick. |
-| Plan structure for the tree | Query tree before and during a run | Read the proof cache (`*.vcl-plan`) with the new bindings |
+| Plan structure for the tree | Query tree before and during a run | Read from the cache with `vehicle_lang.verify._plan.read_property_plan_file` (private; see 6.4) |
 | Search API: events, per-leaf search file, solver answer, live **score** events | Search screens | Not yet designed |
 
 ### 6.3 Plan structure
@@ -203,6 +203,9 @@ Things that would let the GUI do better, or stop it re-implementing Vehicle's kn
 | Timestamps on progress events | Times in the list and the header that are the solver's, not when the GUI heard about it | The GUI times properties itself, from `PropertyStart` to `PropertyFinish` |
 | `PropertySummary.dimensions` for every multi-property | The sub-property grid and counts before the run reaches them | For properties like mnist's `robust` (`dimensions` is `None`) sub-properties appear as they start |
 | Whether a property is `forall` or `exists` at the top, in `PropertySummary` | The Holds card shows "no counter-example exists" for one and the witness for the other; the Fails card likewise | Decided from whether `PropertyFinish` carries a witness |
+| A public API for a property's plan and its query files (e.g. `vehicle_lang.verify.read_property_plan(cache, address)` and `query_path`) | The Details tab's tree and Query tab | Uses the private `vehicle_lang.verify._plan` and `_address` |
+| Query variables labelled as network inputs or outputs (and which network) in `QueryFinish.assignment` | Grouping the Solver answer | Grouped by the variables' names: `x…` inputs, `y…` outputs |
+| `QueryStart` events carrying the total number of queries, and which have been skipped | "Not needed" and progress without reading the plan | Worked out from the plan and the property's result |
 | Ignore a `.vclo` cache written by a different build of Vehicle | With a `.vclo` from another build (here, one in the Vehicle checkout's `examples/`), the server returns fewer semantic tokens, e.g. none for `Image` in `validImage : Image -> Bool`, and keeps using that cache | None; deleting the `.vclo` fixes it |
 
 ## 7. Implementation notes
@@ -218,10 +221,11 @@ Things that would let the GUI do better, or stop it re-implementing Vehicle's kn
 Verification (`vehicle_gui/verification/`):
 
 - `VerificationRunner` runs `verify_async` on its own asyncio loop in a `VerificationThread` (`QThread`); events reach the GUI thread through queued signals. It refuses a second concurrent run; `stop` cancels; `wait_for_stop` runs on quitting and on opening another spec.
-- `VerificationResults` is the one model of what is known: a `PropertyResult` per property address (status, solver, limit, timing, witness, failure), sub-properties found as they start, and a `Status` per group combined from them. It keeps results between runs, marks them out of date when the properties change, and announces changes at most ten times a second.
+- `VerificationResults` is the one model of what is known: a `PropertyResult` per property address (status, solver, limit, timing, witness, failure), sub-properties found as they start, and a `Status` per group combined from them. It keeps results between runs, and announces changes at most ten times a second. Each result keeps the `RunInputs` it was found with (a digest of the spec's text, and the chosen networks, datasets and parameters); `CurrentInputs` follows the editor and the choices, and results found with other inputs bring up the out-of-date banner.
 - `VerifyLauncher` checks a run can start (saved, type-checks, resources chosen, a solver) and starts it for some or all properties.
-- `VerifyPage` = `PropertyList` (summary bar, filters, tree over `PropertyListModel` and `PropertyFilter`, painted by `PropertyRowDelegate`) + `PropertyPanel` (`OutOfDateBanner`, `PropertyHeader`, and `result/ResultView` with a card per status, `GroupCard` with its `SubPropertyGrid`).
-- The old `VerificationModel`, `VerificationView`, `ActivePropertiesWidget`, `QueryDisplayWidget` and their components are gone. `VerificationWorkflow`, `blocks` and `utils/graph` remain for the Details tab (step 8).
+- `VerifyPage` = `PropertyList` (summary bar, filters, tree over `PropertyListModel` and `PropertyFilter`, painted by `PropertyRowDelegate`) + `PropertyPanel` (`OutOfDateBanner`, `PropertyHeader`, and `PropertyBody`: the Result and Details tabs over `result/ResultView`, with a card per status and `GroupCard` with its `SubPropertyGrid`, or `details/DetailsView`).
+- The old `VerificationModel`, `VerificationView`, `ActivePropertiesWidget`, `QueryDisplayWidget`, `VerificationWorkflow`, `blocks`, `utils/graph` and their components are gone.
+- `details/` is the Details tab (see step 8).
 
 In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` restores the caller's `PYTHONPATH` before starting the solver. Without it, a solver written in Python (such as a pyenv-installed Marabou) loaded the GUI Python's standard library and crashed immediately, so every property showed `?`.
 
@@ -236,10 +240,10 @@ In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` 
    - An untitled specification is checked as `Untitled.vcl` in a temporary folder, because checking writes a `.vclo` cache beside the file.
    - Still to do, once the server supports them: hover, go-to-definition, completion, and declarations from the server instead of `list_entities` (see 6.4).
 6. ~~Verify view: property list with summary, filters and groups; property header with Result | Details tabs; Result states.~~ Done (see section 8). Notes:
-   - Results stay until the property is verified again; changed properties bring up the out-of-date banner rather than clearing them.
+   - Results stay until the property is verified again or they are cleared; changes to the spec or its resources bring up the out-of-date banner rather than clearing them.
    - Sub-properties can't be verified on their own yet, so every action verifies the whole property (see 6.4).
    - The Verifying card's progress bar is indeterminate, because the number of queries isn't known in advance (see 6.4).
-   - Details is disabled ("Not available yet") until step 8; Search buttons are left out until step 10.
+   - Search buttons are left out until step 10.
    - Still to do: results restored from the cache on reopening; "N of M properties checked" in the status bar.
 7. ~~Counter-examples in the Result tab via witness types and renderers.~~ Done, with a stop-gap for the types. Notes:
    - `vehicle_gui/renderers/`: the `VariableRenderer` interface (unchanged, still `from vehicle_gui import VariableRenderer`), the Text and Grayscale Image renderers, and `RendererRegistry`, which loads the user's renderers from `~/.vehicle/GUI/renderers/`. A file that fails to load is skipped and reported in the status bar, rather than stopping the application.
@@ -247,10 +251,17 @@ In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` 
    - Stop-gap: `WitnessTypes` guesses a variable's type synonym from the specification's text: a type written where it is quantified, else the first argument of a function it is passed to, else the only type of the value's shape. A variable whose type can't be told is shown as text. Remove it once witnesses carry their types (see 6.4).
    - Copy values and Save as… (JSON) for counter-examples, and for the witness of an `exists` property that holds.
    - Still to do: records are shown as text; the "Search for more" card waits for Search (step 10).
-8. Details tab: tree from the plan, live updates, Query and Solver answer tabs; group blocks for many queries.
+8. ~~Details tab: tree from the plan, live updates, Query and Solver answer tabs; group blocks for many queries.~~ Done: `verification/details/`. Notes:
+   - `QueryPlans` reads a property's plan from the spec's cache (again when the file changes), and `plan_tree` turns it into operators over numbered queries: a negated query set is NOT over an OR of the queries of all its partitions.
+   - `VerificationResults` now records each query's run (`QueryRun`: time, answer, assignment, failure), and `query_status` says where each query has got to, including Not needed (the property was decided without it) and Not run (a timeout or Stop ended the run first).
+   - `QueryTreeView` draws the tree with `tree_layout` and `tree_items`, which paint themselves from the results, so live updates only repaint. More than 12 queries under one operator become one block: a summary, the queries that matter (satisfiable, solving, timed out), and a square per query.
+   - `QueryPanel`: the query file with line numbers (Copy, Open in external editor), and the Solver answer grouped into network inputs and outputs, with a filter, exact fractions on hover, and a link to the counter-example in the Result tab.
+   - The old node-editor graph code (`VerificationWorkflow`, `blocks`, `utils/graph`) is removed.
+   - Still to do: "Search" leaves (step 10); per-property verifiability (step 9).
 9. Per-property verifiability ("Search only").
 10. Search, once its API exists.
 11. Install the application icon on Linux. On Wayland, GNOME and KDE take a window's icon from its `.desktop` file, not from `QApplication.setWindowIcon`, so the dock shows a generic icon. Add a script that writes `vehicle-gui.desktop` (matching `setDesktopFileName("vehicle-gui")` in `__main__.py`) to `~/.local/share/applications/` and the icon from `theme/app_icon.py`, as PNGs, to `~/.local/share/icons/hicolor/<size>/apps/`.
+12. Notice when a chosen network or dataset file changes on disk, e.g. a retrained network. The out-of-date banner compares the files chosen, not their contents, so replacing a file in place goes unnoticed. Watch the chosen files (`QFileSystemWatcher`) and add their modification times or digests to `RunInputs`.
 
 ## 10. Open questions
 

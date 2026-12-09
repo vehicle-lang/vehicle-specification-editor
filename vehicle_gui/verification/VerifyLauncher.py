@@ -8,6 +8,7 @@ from vehicle_gui.project.VerifySettings import VerifySettings
 from vehicle_gui.specification.SpecFiles import SpecFiles
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecResources import SpecResources
+from vehicle_gui.verification.CurrentInputs import CurrentInputs
 from vehicle_gui.verification.VerificationResults import VerificationResults
 from vehicle_gui.verification.VerificationRunner import VerificationRunner
 from vehicle_gui.verification.VerifySettingsDialog import VerifySettingsDialog
@@ -29,6 +30,7 @@ class VerifyLauncher(QObject):
         model: SpecificationModel,
         files: SpecFiles,
         resources: SpecResources,
+        inputs: CurrentInputs,
         results: VerificationResults,
         runner: VerificationRunner,
     ):
@@ -37,6 +39,7 @@ class VerifyLauncher(QObject):
         self._model = model
         self._files = files
         self._resources = resources
+        self._inputs = inputs
         self._results = results
         self._runner = runner
 
@@ -86,7 +89,7 @@ class VerifyLauncher(QObject):
         assert project is not None and summary is not None
         all_names = [property.name for property in summary.properties]
         chosen = all_names if names is None else names
-        self._results.mark_queued(chosen, settings)
+        self._results.mark_queued(chosen, settings, self._inputs.current())
         if self._runner.run(project, self._resources.snapshot(), settings, chosen):
             self.started.emit(set(chosen) == set(all_names))
         else:
