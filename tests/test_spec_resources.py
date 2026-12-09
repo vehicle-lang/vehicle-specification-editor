@@ -1,0 +1,75 @@
+from pathlib import Path
+
+import pytest
+from vehicle_lang.list import SpecificationSummary, list_entities
+
+from vehicle_gui.project.SpecProject import SpecProject
+from vehicle_gui.specification.SpecificationModel import SpecificationModel
+from vehicle_gui.specification.SpecResources import SpecResources
+
+# Copies of specifications from Vehicle's examples.
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def projects(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "specs"
+    monkeypatch.setattr(SpecProject.__init__, "__defaults__", (root,))
+    return root
+
+
+def _open(model: SpecificationModel, path: Path | None) -> None:
+    model.set_specification_path(path)
+    model.set_specification_typing_result(list_entities(path) if path else None)
+
+
+def test_choices_are_kept_per_specification(projects: Path) -> None:
+    model = SpecificationModel()
+    resources = SpecResources(model)
+    acas = FIXTURES / "acasXu.vcl"
+    wind = FIXTURES / "windController.vcl"
+
+    _open(model, acas)
+    assert resources.missing() == ["acasXu"]
+    resources.set_network("acasXu", Path("/n/acas.onnx"))
+    assert resources.missing() == []
+
+    _open(model, wind)
+    assert resources.network("acasXu") is None
+
+    _open(model, acas)
+    assert resources.network("acasXu") == Path("/n/acas.onnx")
+
+
+def test_a_new_specification_keeps_its_choices_when_first_saved(projects: Path) -> None:
+    model = SpecificationModel()
+    resources = SpecResources(model)
+    _open(model, None)
+    resources.set_network("acasXu", Path("/n/acas.onnx"))
+
+    _open(model, FIXTURES / "acasXu.vcl")
+
+    assert resources.network("acasXu") == Path("/n/acas.onnx")
+    assert SpecProject(FIXTURES / "acasXu.vcl").load_resource_choices().networks
+
+
+def test_inferable_parameters_are_not_missing(projects: Path) -> None:
+    model = SpecificationModel()
+    resources = SpecResources(model)
+    _open(model, FIXTURES / "mnist-robustness.vcl")
+    assert isinstance(resources.summary, SpecificationSummary)
+    assert "n" not in resources.missing()
+    assert "epsilon" in resources.missing()
+
+    resources.set_parameter("epsilon", 0.0)
+    assert "epsilon" not in resources.missing()
+    assert resources.snapshot().parameters == {"epsilon": 0.0}
+
+
+def test_renderers_default_to_one_that_can_draw_the_type(projects: Path) -> None:
+    model = SpecificationModel()
+    resources = SpecResources(model)
+    _open(model, FIXTURES / "mnist-robustness.vcl")
+    assert resources.renderers_for("Tensor Real [28, 28]") == ["Text", "Grayscale Image"]
+    assert resources.renderer("Image", "Tensor Real [28, 28]") == "Text"
+    assert resources.renderers_for("Index 10") == ["Text"]

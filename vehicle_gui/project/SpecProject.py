@@ -5,6 +5,7 @@ import json
 import shutil
 from pathlib import Path
 
+from vehicle_gui.project.ResourceChoices import ResourceChoices
 from vehicle_gui.project.VerifySettings import VerifySettings
 from vehicle_gui.settings import SPECS_DIR
 
@@ -50,11 +51,24 @@ class SpecProject:
 
     def load_verify_settings(self) -> VerifySettings:
         """The saved verify settings, or the defaults if none have been saved."""
-        return VerifySettings.from_json(self._load_settings().get("verify", {}))
+        return VerifySettings.from_json(self._load_section("verify"))
 
     def save_verify_settings(self, settings: VerifySettings) -> None:
+        self._save_section("verify", settings.to_json())
+
+    def load_resource_choices(self) -> ResourceChoices:
+        """The networks, datasets, parameters and renderers last chosen, if any."""
+        return ResourceChoices.from_json(self._load_section("resources"))
+
+    def save_resource_choices(self, choices: ResourceChoices) -> None:
+        self._save_section("resources", choices.to_json())
+
+    def _load_section(self, name: str) -> dict:
+        return self._load_settings().get(name, {})
+
+    def _save_section(self, name: str, section: dict) -> None:
         data = self._load_settings()
-        data["verify"] = settings.to_json()
+        data[name] = section
         self._save_settings(data)
 
     def _load_settings(self) -> dict:

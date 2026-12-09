@@ -4,7 +4,8 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtWidgets import QWidget
 
 from vehicle_gui.project.VerifySettings import VerifySettings
-from vehicle_gui.specification.ResourceInputsView import ResourceInputsView
+from vehicle_gui.error_handling import show_user_error
+from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.specification.SpecFiles import SpecFiles
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.verification.VerifyPage import VerifyPage
@@ -26,7 +27,7 @@ class VerifyLauncher(QObject):
         window: QWidget,
         model: SpecificationModel,
         files: SpecFiles,
-        resources: ResourceInputsView,
+        resources: SpecResources,
         page: VerifyPage,
     ):
         super().__init__(window)
@@ -46,9 +47,15 @@ class VerifyLauncher(QObject):
             return
         if self._model.get_specification_summary() is None:
             return  # It doesn't type-check, which the toolbar already shows.
-        resources = self._resources.get_resource_inputs()
-        if resources is None:
+        missing = self._resources.missing()
+        if missing:
+            show_user_error(
+                f"Choose something for {', '.join(missing)} on the Spec page first.",
+                title="Not ready to verify",
+                parent=self._window,
+            )
             return
+        resources = self._resources.snapshot()
         settings = self.settings()
         if settings.solver is None:
             settings = self._edit_settings(accept_text="Verify")

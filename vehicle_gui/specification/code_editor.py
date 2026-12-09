@@ -1,12 +1,17 @@
-from PyQt6.QtWidgets import QPlainTextEdit, QWidget, QToolTip
-from PyQt6.QtCore import Qt, QRect, QSize
-from PyQt6.QtGui import QColor, QPainter, QFontDatabase
-from PyQt6.QtGui import QPen, QTextCharFormat
-from superqt.utils import CodeSyntaxHighlight
 from collections import defaultdict
 
+from PyQt6.QtCore import QRect, QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QPainter, QPaintEvent, QTextCharFormat, QTextCursor, QTextFormat
+from PyQt6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
+from superqt.utils import CodeSyntaxHighlight
 from vehicle_lang.error import VehicleUserError
-from vehicle_gui.external.lexer import ExternalLexer
+
+from vehicle_gui.theme.Colors import Colors
+from vehicle_gui.theme.stylesheet import mono_font
+
+_ERROR_MARK = QColor("#D92D20")
+_ERROR_LINE = QColor("#FEF3F2")
+_CURRENT_LINE = QColor("#F7F8FA")
 
 
 class ExtendedSyntaxHighlight(CodeSyntaxHighlight):
@@ -17,7 +22,7 @@ class ExtendedSyntaxHighlight(CodeSyntaxHighlight):
 
         # Squiggle format for errors
         self.error_format = QTextCharFormat()
-        self.error_format.setUnderlineColor(QColor("red"))
+        self.error_format.setUnderlineColor(_ERROR_MARK)
         self.error_format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.SpellCheckUnderline)
 
     def set_errors(self, errors: list[VehicleUserError]):
@@ -67,143 +72,161 @@ class ExtendedSyntaxHighlight(CodeSyntaxHighlight):
 
             
 class CodeEditor(QPlainTextEdit):
-    """Custom editor with line numbers"""
-    def __init__(self, lang, theme, parent=None):
+    """
+    The specification's text, syntax-highlighted, with line numbers. Errors
+    are underlined, their lines tinted and marked in the margin, and
+    explained when the mouse is over them.
+    """
+
+    def __init__(self, lang: str, theme: str, parent: QWidget | None = None):
         super().__init__(parent)
+        self.setObjectName("CodeEditor")
+        self.setFont(mono_font(13))
+        self.setFrameShape(QPlainTextEdit.Shape.NoFrame)
+        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.setPlaceholderText("Write your Vehicle specification here…")
 
-        # Use a fixed-width font everywhere
-        mono = QFontDatabase.systemFont(QFontDatabase.FixedFont)
-        mono.setPointSize(14)
-        self.setFont(mono)
-        self.setPlaceholderText("Enter your Vehicle specification here...")
-
-        # Create inline line-number area
-        self.line_number_area = QWidget(self)
-
-        # Bind the size hint and paint events
-        self.line_number_area.sizeHint = lambda: QSize(self.line_number_area_width(), 0)
-        self.line_number_area.paintEvent = self.line_number_area_paint_event
-
-        # Connect signals
-        self.blockCountChanged.connect(self.update_line_number_area_width)
-        self.updateRequest.connect(self.update_line_number_area)
-        self.cursorPositionChanged.connect(self.highlight_current_line)
-
-        # Initial update
-        self.update_line_number_area_width(0)
-        self.highlight_current_line()
-
-        # Syntax highlighting
+        self._gutter = _Gutter(self)
         self.highlighter = ExtendedSyntaxHighlight(self.document(), lang, theme)
+
+        self.blockCountChanged.connect(lambda _count: self._update_gutter_width())
+        self.updateRequest.connect(self._update_gutter)
+        self.cursorPositionChanged.connect(self._update_line_highlights)
+        self._update_gutter_width()
+        self._update_line_highlights()
+
         self.setMouseTracking(True)
         self.viewport().installEventFilter(self)
 
+    # Errors
+
+    def add_errors(self, errors: list[VehicleUserError]) -> None:
+        self.highlighter.set_errors(errors)
+        self._update_line_highlights()
+        self._gutter.update()
+
+    def clear_errors(self) -> None:
+        self.add_errors([])
+
+    def show_error(self, error: VehicleUserError) -> None:
+        """Selects the text the error is about, and scrolls to it."""
+        provenance = error.provenance
+        if provenance is None:
+            return
+        document = self.document()
+        start = document.findBlockByNumber(provenance.lineno - 1).position() + provenance.col_offset - 1
+        end = document.findBlockByNumber(provenance.end_lineno - 1).position() + provenance.end_col_offset - 1
+        cursor = QTextCursor(document)
+        cursor.setPosition(max(start, 0))
+        cursor.setPosition(max(end, start), QTextCursor.MoveMode.KeepAnchor)
+        self.setTextCursor(cursor)
+        self.centerCursor()
+        self.setFocus()
+
+    def _error_lines(self) -> set[int]:
+        """The lines, counted from 1, that errors start on."""
+        return {line for line, errors in self.highlighter.line_errors.items() if errors}
+
     def eventFilter(self, obj, event):
-        """Show tooltips for errors on hover"""
+        """Explains the error under the mouse."""
         if event.type() == event.Type.MouseMove:
             cursor = self.cursorForPosition(event.position().toPoint())
-            block_number = cursor.blockNumber() + 1
-            col = cursor.positionInBlock() + 1
-
-            tooltip_shown = False
-            messages = []
-
-            errors = self.highlighter.line_errors.get(block_number, [])
-            for err in errors:
-                prov = err.provenance
-                if prov.col_offset <= col <= prov.end_col_offset:
-                    tooltip_shown = True
-                    messages.append(f"Problem: {err.problem}\nFix: {err.fix}")
-                    break
-
-            if tooltip_shown:
-                QToolTip.showText(event.globalPosition().toPoint(), "\n".join(messages))
+            line = cursor.blockNumber() + 1
+            column = cursor.positionInBlock() + 1
+            messages = [
+                error.problem + (f"\n\nSuggested fix: {error.fix}" if error.fix else "")
+                for error in self.highlighter.line_errors.get(line, [])
+                if error.provenance.col_offset <= column <= error.provenance.end_col_offset
+            ]
+            if messages:
+                QToolTip.showText(event.globalPosition().toPoint(), "\n\n".join(messages))
             else:
-                QToolTip.hideText() 
-        
+                QToolTip.hideText()
         return super().eventFilter(obj, event)
 
-    def add_errors(self, errors: list[VehicleUserError]):
-        self.highlighter.set_errors(errors)
+    # Line highlights
 
-    def clear_errors(self):
-        self.highlighter.set_errors([])
+    def _update_line_highlights(self) -> None:
+        selections = [self._line_highlight(self.textCursor(), _CURRENT_LINE)]
+        for line in self._error_lines():
+            block = self.document().findBlockByNumber(line - 1)
+            selections.append(self._line_highlight(QTextCursor(block), _ERROR_LINE))
+        self.setExtraSelections(selections)
 
-    def line_number_area_width(self):
-        """Calculate the width of the line number area"""
-        digits = 1
-        max_num = max(1, self.blockCount())
-        while max_num >= 10:
-            max_num //= 10
-            digits += 1
-        space = self.fontMetrics().horizontalAdvance('9') * digits
-        padding = 4
-        return space + 2 * padding
+    @staticmethod
+    def _line_highlight(cursor: QTextCursor, colour: QColor) -> QTextEdit.ExtraSelection:
+        selection = QTextEdit.ExtraSelection()
+        selection.format.setBackground(colour)
+        selection.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
+        selection.cursor = QTextCursor(cursor)
+        selection.cursor.clearSelection()
+        return selection
 
-    def update_line_number_area_width(self, new_block_count):
-        """Update the margin according to the line number area width"""
-        self.setViewportMargins(self.line_number_area_width(), 0, 0, 0)
+    # The gutter
 
-    def update_line_number_area(self, rect, dy):
-        """Update the line number area when needed"""
+    def gutter_width(self) -> int:
+        digits = len(str(max(1, self.blockCount())))
+        return _Gutter.MARK_SPACE + self.fontMetrics().horizontalAdvance("9") * max(digits, 3) + _Gutter.PADDING * 2
+
+    def _update_gutter_width(self) -> None:
+        self.setViewportMargins(self.gutter_width() + _Gutter.TEXT_GAP, 0, 0, 0)
+
+    def _update_gutter(self, rect: QRect, dy: int) -> None:
         if dy:
-            self.line_number_area.scroll(0, dy)
+            self._gutter.scroll(0, dy)
         else:
-            self.line_number_area.update(0, rect.y(), self.line_number_area.width(), rect.height())
+            self._gutter.update(0, rect.y(), self._gutter.width(), rect.height())
         if rect.contains(self.viewport().rect()):
-            self.update_line_number_area_width(0)
+            self._update_gutter_width()
 
-    def resizeEvent(self, event):
-        """Handle resize event"""
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        cr = self.contentsRect()
-        self.line_number_area.setGeometry(QRect(cr.left(), cr.top(), self.line_number_area_width(), cr.height()))
+        contents = self.contentsRect()
+        self._gutter.setGeometry(QRect(contents.left(), contents.top(), self.gutter_width(), contents.height()))
 
-    def line_number_area_paint_event(self, event):
-        """Paint the line numbers"""
-        painter = QPainter(self.line_number_area)
-        # Draw line numbers in the same monospaced font
-        painter.setFont(self.font())
+    def paint_gutter(self, event: QPaintEvent) -> None:
+        painter = QPainter(self._gutter)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setFont(self.font())  # The same fixed-width font as the text, so the numbers line up.
+        painter.fillRect(event.rect(), QColor(Colors.SURFACE))
+        painter.setPen(QColor(Colors.DIVIDER))
+        right = self._gutter.width() - 1
+        painter.drawLine(right, event.rect().top(), right, event.rect().bottom())
+
+        error_lines = self._error_lines()
+        line_height = self.fontMetrics().height()
         block = self.firstVisibleBlock()
-        block_number = block.blockNumber()
         top = self.blockBoundingGeometry(block).translated(self.contentOffset()).top()
-        bottom = top + self.blockBoundingRect(block).height()
         while block.isValid() and top <= event.rect().bottom():
+            bottom = top + self.blockBoundingRect(block).height()
             if block.isVisible() and bottom >= event.rect().top():
-                number = str(block_number + 1)
-                painter.setPen(QColor(150, 150, 150))
-                padding = 4
+                line = block.blockNumber() + 1
+                if line in error_lines:
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(_ERROR_MARK)
+                    painter.drawEllipse(QRectF(_Gutter.PADDING, top + (line_height - 8) / 2, 8, 8))
+                painter.setPen(QColor(Colors.UNDECIDED))
                 painter.drawText(
-                    padding,
-                    int(top),
-                    self.line_number_area.width() - 2 * padding,
-                    self.fontMetrics().height(),
-                    Qt.AlignmentFlag.AlignRight,
-                    number
+                    0, int(top), self._gutter.width() - _Gutter.PADDING, line_height,
+                    Qt.AlignmentFlag.AlignRight, str(line),
                 )
             block = block.next()
             top = bottom
-            bottom = top + self.blockBoundingRect(block).height()
-            block_number += 1
 
-    def highlight_current_line(self):
-        """Trigger repaint to draw horizontal rules around the current line"""
-        self.viewport().update()
 
-    def paintEvent(self, event):
-        """Paint editor normally, then draw rules above and below the current line"""
-        super().paintEvent(event)
-        painter = QPainter(self.viewport())
+class _Gutter(QWidget):
+    """The margin left of the text: line numbers, and a mark on lines with errors."""
 
-        color = QColor(200, 200, 200, 20)  
-        pen = QPen(color, 2, Qt.SolidLine)
-        painter.setPen(pen)
+    PADDING = 8
+    MARK_SPACE = 14
+    TEXT_GAP = 10
 
-        cursor = self.textCursor()
-        block = cursor.block()
-        block_geo = self.blockBoundingGeometry(block).translated(self.contentOffset())
-        top = block_geo.top()
-        bottom = top + self.blockBoundingRect(block).height() - 4
-        
-        painter.drawLine(0, int(top), self.viewport().width(), int(top))
-        painter.drawLine(0, int(bottom), self.viewport().width(), int(bottom))
+    def __init__(self, editor: CodeEditor):
+        super().__init__(editor)
+        self._editor = editor
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._editor.gutter_width(), 0)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        self._editor.paint_gutter(event)

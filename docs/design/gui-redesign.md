@@ -179,6 +179,22 @@ Holds and fails use blue and orange (not green and red), and they differ in ligh
 
 Observed in the acasXu plans: `propertyPlan` → `NonTrivial` → `Query` with `negated` and `partitions.unDisjunctAll` (one query per partition). This gives the tree property → NOT (if negated) → OR → queries. property10 has 4 partitions; property8 has 16. Deeper AND/OR structure should render the same way.
 
+### 6.4 Vehicle API wishlist
+
+Things that would let the GUI do better, or stop it re-implementing Vehicle's knowledge. Added to as they come up.
+
+| Wish | Why | Workaround in the GUI now |
+|---|---|---|
+| Structured `VehicleUserError`: an error kind (type error, parse error, …) and, for type errors, expected and actual types as fields | The error cards in the mock-ups show the kind and Expected/Actual rows | Shows "Error" and the `problem` text, with its first line as the summary and the rest in monospace |
+| Structured types in `TypeSummary` / `ParameterSummary` (e.g. base type and dimensions), not just `typeText` | Renderers decide what they can draw, and parameter fields validate input, from the type | Regular expressions over `typeText` (`GSImageRenderer.supports_variable_type`, `parse_parameter`) |
+| A way to check a parameter value, or parse one, for a parameter's type | So every type Vehicle accepts can be entered, with Vehicle's own error messages | `parse_parameter` handles Real, Rat, Nat, Int, Bool and `Index n` only |
+| Which properties can be verified, and why not, without compiling each separately | "Search only" tags and the readiness line | Not done yet (step 8) |
+| Reading a specification's last results from its cache without re-running | Restoring results on reopening, and summaries on the start screen and switcher | Not done yet |
+| Interrupting compilation when verification is cancelled | Stop takes effect only after compilation | None |
+| Locations for syntax errors | A syntax error's `VehicleUserError` has no `provenance`, only "syntax error at line 75, column 8" in its text, so the editor can't mark it and its card can't link to it | The card shows the message without a link |
+| Apply the Haskell runtime options when the binding starts the runtime | The `-with-rtsopts` in `vehicle-python-binding.cabal` (`-V0`, `--install-signal-handlers=no`) have no effect, as its comment says, and `hs_init` is called with only `["vehicle"]`, so Haskell's timer and signal handlers run inside the GUI's process | None |
+| Hover, go-to-definition and completion in the language server | Editor features in the planned language-server step | None |
+
 ## 7. Implementation notes
 
 - **Per-spec cache and settings** (done). `SpecProject` (`vehicle_gui/project/`) owns one folder per spec, `~/.vehicle/GUI/specs/<name>-<hash of path>/`, holding `cache/` and `settings.json`. `SpecificationModel.get_project()` gives the current spec's project. Still to do: restore results from the cache when a spec is reopened; move the cache to the new path on "Save as…"; keep the chosen renderers in `settings.json`.
@@ -204,12 +220,17 @@ In `../vehicle2` (committed, branch `python-verification`): `verify/_worker.py` 
 1. ~~Commit the threading work and the `vehicle2` worker fix.~~ Done.
 2. ~~Per-spec cache and settings; pass the time limit.~~ Done (see section 7 for what remains).
 3. ~~Window shell: sidebar, toolbar with split buttons, file-name switcher, start screen; remove the menu bar and the tab-per-run behaviour.~~ Done: `vehicle_gui/shell/` (`MainWindow` wires `Sidebar`, `Toolbar`, `SpecSwitcher`, `SplitButton`, `StartScreen`, `StatusBar`), `theme/` (colours, style sheet, icons), `SpecFiles` (new/open/save/save as), `VerifyLauncher` and a single `VerifyPage`. Still to do: last results on the start screen and in the switcher (needs results restored from the cache); the Settings popover in place of `VerifySettingsDialog`; Search ▾ is disabled until Search exists.
-4. Specification view: readiness checklist, conditional sections, renderers last, errors replacing the panel.
-5. Verify view: property list with summary, filters and groups; property header with Result | Details tabs; Result states.
-6. Counter-examples in the Result tab via witness types and renderers.
-7. Details tab: tree from the plan, live updates, Query and Solver answer tabs; group blocks for many queries.
-8. Per-property verifiability ("Search only").
-9. Search, once its API exists.
+4. ~~Specification view: readiness checklist, conditional sections, renderers last, errors replacing the panel.~~ Done: `SpecificationView` (`EditorPane`, `ResourcesPanel` with `ReadinessCard` and `ResourceCards`, `ErrorsPanel`); `SpecResources` holds the choices for networks, datasets, parameters and renderers and saves them per spec, so they come back on reopening. Still to do: result markers in the editor gutter (needs results); "Properties: N of M can be verified" (step 8); a Show-in-editor link per property.
+5. **TODO: use Vehicle's language server for the editor.** Vehicle implements the Language Server Protocol (`vehicle lsp`; `Vehicle.LSP` in the compiler). Run it as a child process (`QProcess`, JSON-RPC over stdio) and replace the editor's own machinery with it:
+   - **Diagnostics as you type** (`textDocument/publishDiagnostics`, after `didOpen`/`didChange`) instead of type-checking with `list_entities` on save. This also takes type-checking off the GUI thread, where it currently runs.
+   - **Highlighting from semantic tokens** (`textDocument/semanticTokens/full`) instead of the regular-expression Pygments lexer in `vehicle_gui/external/lexer.py`, which gets some names wrong (e.g. it colours `AcasXu` in `normAcasXu` as a type).
+   - Keep `list_entities` for the declarations the Spec page needs until the server can provide them (e.g. as document symbols).
+   - The server currently handles `didOpen`, `didChange`, `didSave`, `didClose`, diagnostics and full semantic tokens. Hover, go-to-definition and completion would need adding to it (see 6.4).
+6. Verify view: property list with summary, filters and groups; property header with Result | Details tabs; Result states.
+7. Counter-examples in the Result tab via witness types and renderers.
+8. Details tab: tree from the plan, live updates, Query and Solver answer tabs; group blocks for many queries.
+9. Per-property verifiability ("Search only").
+10. Search, once its API exists.
 
 ## 10. Open questions
 

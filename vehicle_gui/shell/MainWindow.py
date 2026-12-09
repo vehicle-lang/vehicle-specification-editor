@@ -14,6 +14,7 @@ from vehicle_gui.shell.Toolbar import Toolbar
 from vehicle_gui.specification.SpecFiles import SpecFiles
 from vehicle_gui.specification.SpecificationModel import SpecificationModel, TypingResult
 from vehicle_gui.specification.SpecificationView import SpecificationView
+from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.verification.VerifyLauncher import VerifyLauncher
 from vehicle_gui.verification.VerifyPage import VerifyPage
 
@@ -32,11 +33,12 @@ class MainWindow(QMainWindow):
 
         self._recent = recent or RecentSpecs()
         self._model = SpecificationModel()
-        self.spec_view = SpecificationView(self._model)
+        self.resources = SpecResources(self._model, self)
+        self.spec_view = SpecificationView(self._model, self.resources)
         self._verify_page = VerifyPage()
         self.files = SpecFiles(self, self.spec_view.editor, self._model, self._recent)
         self._launcher = VerifyLauncher(
-            self, self._model, self.files, self.spec_view.resources_panel, self._verify_page
+            self, self._model, self.files, self.resources, self._verify_page
         )
 
         self._file_actions = self._create_file_actions()

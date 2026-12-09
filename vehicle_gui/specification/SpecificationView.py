@@ -1,57 +1,59 @@
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QSplitter, QStackedWidget, QWidget
-
+from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtWidgets import QHBoxLayout, QStackedWidget, QWidget
 from vehicle_lang.list import SpecificationSummary
 
 from vehicle_gui.specification.code_editor import CodeEditor
-from vehicle_gui.specification.ErrorsWidget import ErrorsWidget
-from vehicle_gui.specification.ResourceInputsView import ResourceInputsView
+from vehicle_gui.specification.EditorPane import EditorPane
+from vehicle_gui.specification.ErrorsPanel import ErrorsPanel
+from vehicle_gui.specification.ResourcesPanel import ResourcesPanel
 from vehicle_gui.specification.SpecificationModel import SpecificationModel, TypingResult
+from vehicle_gui.specification.SpecResources import SpecResources
 
 
-class SpecificationView(QSplitter):
+class SpecificationView(QWidget):
     """
-    The Spec page: the editor on the left and, on the right, the resources
-    the specification needs or, if it doesn't type-check, its errors.
+    The Spec page: the editor on the left and, on the right, what the
+    specification needs before it can be verified or, if it doesn't
+    type-check, its errors.
     """
 
     cursor_moved = pyqtSignal(int, int)  # line, column; both from 1
 
-    def __init__(self, model: SpecificationModel, parent: QWidget | None = None):
-        super().__init__(Qt.Orientation.Horizontal, parent)
-        self.setChildrenCollapsible(False)
+    SIDE_PANEL_WIDTH = 330
 
+    def __init__(self, model: SpecificationModel, resources: SpecResources, parent: QWidget | None = None):
+        super().__init__(parent)
         self.editor = CodeEditor(lang="external", theme="vse-style")
-        self.resources_panel = ResourceInputsView(self)
-        self._errors_panel = ErrorsWidget(self)
+        self._editor_pane = EditorPane(self.editor)
+        self._resources_panel = ResourcesPanel(model, resources, self.editor.document())
+        self._errors_panel = ErrorsPanel()
 
-        self._right_panel = QStackedWidget()
-        self._right_panel.addWidget(self.resources_panel)
-        self._right_panel.addWidget(self._errors_panel)
+        self._side_panel = QStackedWidget()
+        self._side_panel.setFixedWidth(self.SIDE_PANEL_WIDTH)
+        self._side_panel.addWidget(self._resources_panel)
+        self._side_panel.addWidget(self._errors_panel)
 
-        self.addWidget(self.editor)
-        self.addWidget(self._right_panel)
-        self.setStretchFactor(0, 3)
-        self.setStretchFactor(1, 2)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(12)
+        layout.addWidget(self._editor_pane, 1)
+        layout.addWidget(self._side_panel)
 
         self.editor.cursorPositionChanged.connect(self._on_cursor_position_changed)
+        self._errors_panel.error_chosen.connect(self.editor.show_error)
         model.signals.specification_typing_result_changed.connect(self._show_typing_result)
 
     def _show_typing_result(self, typing_result: TypingResult) -> None:
-        self.editor.clear_errors()
-        self._errors_panel.clear_errors()
-        self.resources_panel.clear_input_boxes()
-
         match typing_result:
-            case None:
-                self._right_panel.setCurrentWidget(self.resources_panel)
-            case SpecificationSummary():
-                self.resources_panel.load_specification_summary(typing_result)
-                self._right_panel.setCurrentWidget(self.resources_panel)
+            case SpecificationSummary() | None:
+                self.editor.clear_errors()
+                self._editor_pane.show_summary(typing_result)
+                self._side_panel.setCurrentWidget(self._resources_panel)
             case errors:
                 self.editor.add_errors(errors)
-                self._errors_panel.set_errors(errors)
-                self._right_panel.setCurrentWidget(self._errors_panel)
+                self._editor_pane.show_summary(None)
+                self._errors_panel.show_errors(errors)
+                self._side_panel.setCurrentWidget(self._errors_panel)
 
     def _on_cursor_position_changed(self) -> None:
         cursor = self.editor.textCursor()

@@ -8,6 +8,12 @@ class Colors:
     BORDER_STRONG = "#D5D9DF"
     DIVIDER = "#EEF0F3"
 
+    FIELD = "#F7F8FA"
+    FIELD_BORDER = "#CDD2DA"
+    FIELD_BORDER_HOVER = "#AEB5C1"
+    # Types, as the editor colours them (external/vse_style.py).
+    CODE_TYPE = "#2257E7"
+
     TEXT = "#15171C"
     TEXT_SECONDARY = "#5A6170"
     TEXT_TERTIARY = "#4B5262"

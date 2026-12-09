@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayou
 
 from vehicle_gui.shell.RecentSpecButton import RecentSpecButton
 from vehicle_gui.shell.Sidebar import AppMark
+from vehicle_gui.theme.stylesheet import clear_layout
 
 
 class StartScreen(QFrame):
@@ -44,7 +45,7 @@ class StartScreen(QFrame):
         layout.addStretch()
 
     def show_recent(self, paths: Iterable[Path]) -> None:
-        _clear(self._recent)
+        clear_layout(self._recent)
         paths = list(paths)
         if not paths:
             return
@@ -88,9 +89,3 @@ class StartScreen(QFrame):
         row.addStretch()
         return row
 
-
-def _clear(layout: QVBoxLayout) -> None:
-    while layout.count():
-        widget = layout.takeAt(0).widget()
-        if widget is not None:
-            widget.deleteLater()

@@ -5,6 +5,7 @@ from PyQt6.QtCore import Qt
 import numpy as np
 import importlib.util
 import inspect
+import re
 from typing import List, Optional, Type
 from pathlib import Path
 from vehicle_gui.settings import RENDERERS_DIR
@@ -85,8 +86,11 @@ class GSImageRenderer(VariableRenderer):
         return "Grayscale Image"
     
     @staticmethod
-    def supports_variable_type(_variable_type: str) -> Optional[str]:
-        return f"Can only supports 2D images"
+    def supports_variable_type(variable_type: str) -> Optional[str]:
+        dimensions = re.fullmatch(r"Tensor \w+ \[(.*)\]", variable_type.strip())
+        if dimensions is None or len(dimensions.group(1).split(",")) != 2:
+            return "Can only draw tensors with two dimensions, e.g. Tensor Real [28, 28]"
+        return None
     
     def __init__(self):
         self._widget = QLabel()

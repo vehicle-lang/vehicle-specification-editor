@@ -63,3 +63,20 @@ def test_summary() -> None:
     assert VerifySettings().summary() == "Choose a solver"
     assert VerifySettings(solver=Path("/x/Marabou"), timeout=120).summary() == "Marabou · 120 s limit"
     assert VerifySettings(solver=Path("/x/Marabou")).summary() == "Marabou · no time limit"
+
+
+def test_resource_choices_round_trip_alongside_verify_settings(tmp_path: Path) -> None:
+    from vehicle_gui.project.ResourceChoices import ResourceChoices
+
+    project = SpecProject(tmp_path / "spec.vcl", root=tmp_path / "specs")
+    settings = VerifySettings(solver=Path("/bin/solver"), timeout=5)
+    choices = ResourceChoices(
+        networks={"acasXu": Path("/n/acasXu.onnx")},
+        parameters={"epsilon": 0.0, "n": 2, "flag": False},
+        renderers={"Image": "Grayscale Image"},
+    )
+    project.save_verify_settings(settings)
+    project.save_resource_choices(choices)
+
+    assert project.load_resource_choices() == choices
+    assert project.load_verify_settings() == settings

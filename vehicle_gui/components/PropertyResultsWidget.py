@@ -2,6 +2,8 @@ import idx2numpy
 import os
 import time
 from pathlib import Path
+
+from vehicle_gui.theme.stylesheet import discard_widget
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QFileDialog, QHBoxLayout
 )
@@ -96,7 +98,7 @@ class CounterExampleWidget(QWidget):
         while self.stack.count():
             widget = self.stack.widget(0)
             self.stack.removeWidget(widget)
-            widget.setParent(None)
+            discard_widget(widget)
 
         self.var_index = {}
         self.renderers = {}

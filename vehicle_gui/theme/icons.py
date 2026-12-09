@@ -1,5 +1,8 @@
 """Line icons drawn from SVG in the theme's colours."""
 
+import tempfile
+from pathlib import Path
+
 from PyQt6.QtCore import QByteArray, QRectF, Qt
 from PyQt6.QtGui import QIcon, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
@@ -7,6 +10,9 @@ from PyQt6.QtSvg import QSvgRenderer
 from vehicle_gui.theme.Colors import Colors
 
 _PATHS = {
+    "chevron-down": '<path d="M6 9.5l6 6 6-6"/>',
+    "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    "alert": '<path d="M12 6.5v7"/><path d="M12 17.5v.01"/>',
     "document": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>'
                 '<path d="M14 3v6h6M8 13h8M8 17h5"/>',
     "verify": '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/>'
@@ -27,21 +33,39 @@ _SCALE = 3
 def icon(name: str, size: int = 20) -> QIcon:
     """The named icon: grey normally, and blue when its button is checked."""
     result = QIcon()
-    result.addPixmap(_pixmap(name, size, Colors.TEXT_SECONDARY), QIcon.Mode.Normal, QIcon.State.Off)
-    result.addPixmap(_pixmap(name, size, Colors.ACCENT_TEXT), QIcon.Mode.Normal, QIcon.State.On)
-    result.addPixmap(_pixmap(name, size, Colors.UNDECIDED), QIcon.Mode.Disabled, QIcon.State.Off)
+    result.addPixmap(pixmap(name, size, Colors.TEXT_SECONDARY), QIcon.Mode.Normal, QIcon.State.Off)
+    result.addPixmap(pixmap(name, size, Colors.ACCENT_TEXT), QIcon.Mode.Normal, QIcon.State.On)
+    result.addPixmap(pixmap(name, size, Colors.UNDECIDED), QIcon.Mode.Disabled, QIcon.State.Off)
     return result
 
 
-def _pixmap(name: str, size: int, colour: str) -> QPixmap:
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{colour}" '
-        f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{_PATHS[name]}</svg>'
-    )
-    pixmap = QPixmap(size * _SCALE, size * _SCALE)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    QSvgRenderer(QByteArray(svg.encode("utf-8"))).render(painter, QRectF(pixmap.rect()))
+def pixmap(name: str, size: int, colour: str, stroke_width: float = 1.8) -> QPixmap:
+    """The named icon drawn in one colour, `size` pixels square."""
+    svg = _svg(name, colour, stroke_width)
+    result = QPixmap(size * _SCALE, size * _SCALE)
+    result.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(result)
+    QSvgRenderer(QByteArray(svg.encode("utf-8"))).render(painter, QRectF(result.rect()))
     painter.end()
-    pixmap.setDevicePixelRatio(_SCALE)
-    return pixmap
+    result.setDevicePixelRatio(_SCALE)
+    return result
+
+
+def icon_file(name: str, colour: str, stroke_width: float = 1.8) -> str:
+    """
+    The named icon in one colour as an SVG file, for style sheets, which can
+    only take images from files. Its path uses forward slashes, as `url()` needs.
+    """
+    folder = Path(tempfile.gettempdir()) / "vehicle-gui-icons"
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{name}-{colour.lstrip('#')}-{stroke_width}.svg"
+    if not path.exists():
+        path.write_text(_svg(name, colour, stroke_width))
+    return path.as_posix()
+
+
+def _svg(name: str, colour: str, stroke_width: float) -> str:
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{colour}" '
+        f'stroke-width="{stroke_width}" stroke-linecap="round" stroke-linejoin="round">{_PATHS[name]}</svg>'
+    )

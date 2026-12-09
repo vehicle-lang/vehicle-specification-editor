@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QTimer
 
+from vehicle_gui.diagnostics import StallWatchdog
 from vehicle_gui.error_handling import SafeApplication, install_exception_hooks, report_exception
 from vehicle_gui.shell.MainWindow import MainWindow
 from vehicle_gui.theme.stylesheet import apply_theme
@@ -28,17 +29,10 @@ def _autoload(window: MainWindow) -> None:
         if not window.files.open(AUTOLOAD_SPEC_PATH):
             return
 
-        # Prefer a network input named like the model file stem, else use first network input.
-        network_boxes = [box for box in window.spec_view.resources_panel.input_boxes if box.type == "Network"]
-        if not network_boxes:
-            return
-
-        target_box = next((box for box in network_boxes if box.name == AUTOLOAD_NETWORK_PATH.stem), network_boxes[0])
-        target_box.path = AUTOLOAD_NETWORK_PATH
-        target_box.input_box.setText(AUTOLOAD_NETWORK_PATH.name)
-        target_box.input_box.setToolTip(str(AUTOLOAD_NETWORK_PATH))
-        target_box.is_loaded = True
-        target_box.load_status_changed.emit(True)
+        summary = window.resources.summary
+        if summary is not None:
+            for network in summary.networks:
+                window.resources.set_network(network.name, AUTOLOAD_NETWORK_PATH)
 
     except Exception:
         report_exception(*sys.exc_info(), title="Autoload Error", parent=window)
@@ -48,6 +42,8 @@ def main():
     app = SafeApplication(sys.argv)
     apply_theme(app)
     install_exception_hooks()
+    if os.environ.get("VEHICLE_GUI_WATCHDOG"):
+        app.watchdog = StallWatchdog()
 
     try:
         window = MainWindow()

@@ -4,7 +4,7 @@ from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from vehicle_gui.theme.icons import icon
-from vehicle_gui.theme.stylesheet import MONO_FONTS
+from vehicle_gui.theme.stylesheet import mono_font
 
 
 class RecentSpecButton(QPushButton):
@@ -26,9 +26,7 @@ class RecentSpecButton(QPushButton):
         name.setObjectName("RecentSpecName")
         folder = QLabel(display_folder(path.parent))
         folder.setObjectName("RecentSpecFolder")
-        mono = folder.font()
-        mono.setFamilies(MONO_FONTS)
-        folder.setFont(mono)
+        folder.setFont(mono_font(base=folder.font()))
 
         text = QVBoxLayout()
         text.setSpacing(1)
