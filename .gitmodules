@@ -1,0 +1,4 @@
+[submodule "vehicle"]
+	path = vehicle
+	url = git@github.com:vehicle-lang/vehicle.git
+	branch = dev

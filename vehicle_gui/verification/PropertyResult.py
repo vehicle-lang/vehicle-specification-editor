@@ -16,11 +16,13 @@ class PropertyResult:
     status: Status = Status.NOT_CHECKED
     solver: str = ""  # The name of the solver, e.g. "Marabou".
     timeout: Optional[int] = None  # The time limit for each solver call, in seconds.
-    started: Optional[float] = None  # `time.monotonic()` when it started.
+    started: Optional[float] = None  # When it started, as `time.time()`.
     duration: Optional[float] = None  # How long it took, in seconds, once finished.
     witness: Optional[Witness] = None  # A counter-example if it fails; for an `exists`, why it holds.
     failure: Optional[QueryFailure] = None  # Why the solver couldn't decide it.
+    total_queries: Optional[int] = None  # How many queries it has, once it has started.
     queries: dict[int, QueryRun] = field(default_factory=dict)  # The queries the solver was given, by number.
+    skipped: set[int] = field(default_factory=set)  # The queries not needed, as it was decided without them.
     inputs: Optional[RunInputs] = None  # What it was verified with.
 
     def elapsed(self) -> Optional[float]:
@@ -28,15 +30,22 @@ class PropertyResult:
         if self.duration is not None:
             return self.duration
         if self.started is not None:
-            return time.monotonic() - self.started
+            return time.time() - self.started
         return None
 
-    def start(self) -> None:
-        self.status = Status.VERIFYING
-        self.started = time.monotonic()
-        self.duration = None
+    def queries_done(self) -> int:
+        """How many of its queries the solver has finished with or didn't need to run."""
+        return len(self.skipped) + sum(1 for run in self.queries.values() if run.duration is not None)
 
-    def finish(self, status: Status) -> None:
+    def start(self, timestamp: float, total_queries: int) -> None:
+        self.status = Status.VERIFYING
+        self.started = timestamp
+        self.duration = None
+        self.total_queries = total_queries
+        self.queries = {}
+        self.skipped = set()
+
+    def finish(self, status: Status, timestamp: float) -> None:
         self.status = status
         if self.started is not None:
-            self.duration = time.monotonic() - self.started
+            self.duration = timestamp - self.started

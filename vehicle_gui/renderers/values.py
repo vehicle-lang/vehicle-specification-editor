@@ -26,7 +26,7 @@ def value_text(value: WitnessValue) -> str:
 
 def witness_text(witness: Witness) -> str:
     """Every variable's value, one `name = value` per variable."""
-    return "\n".join(f"{name} = {value_text(value)}" for name, value in witness.items())
+    return "\n".join(f"{name} = {value_text(variable.value)}" for name, variable in witness.items())
 
 
 def witness_json(witness: Witness) -> dict:
@@ -37,7 +37,7 @@ def witness_json(witness: Witness) -> dict:
             return {field: plain(tensor) for field, tensor in value.items()}
         return to_array(value).tolist()
 
-    return {name: plain(value) for name, value in witness.items()}
+    return {name: plain(variable.value) for name, variable in witness.items()}
 
 
 def _decimal(number: float) -> str:

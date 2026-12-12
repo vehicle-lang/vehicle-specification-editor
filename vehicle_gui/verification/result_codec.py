@@ -17,6 +17,7 @@ from vehicle_lang.verify import (
     SolverTimedOut,
     Witness,
     WitnessValue,
+    WitnessVariable,
 )
 
 from vehicle_gui.verification.PropertyResult import PropertyResult
@@ -37,7 +38,9 @@ def result_to_json(address: PropertyAddress, result: PropertyResult) -> dict[str
         "duration": result.duration,
         "witness": _witness_to_json(result.witness),
         "failure": _failure_to_json(result.failure),
+        "total_queries": result.total_queries,
         "queries": {str(query): _query_to_json(run) for query, run in result.queries.items()},
+        "skipped": sorted(result.skipped),
         "inputs": result.inputs.to_json() if result.inputs is not None else None,
     }
 
@@ -54,7 +57,10 @@ def result_from_json(data: dict[str, Any]) -> tuple[PropertyAddress, PropertyRes
         duration=data["duration"],
         witness=_witness_from_json(data["witness"]),
         failure=_failure_from_json(data["failure"]),
+        # Not in results saved by earlier versions.
+        total_queries=data.get("total_queries"),
         queries={int(query): _query_from_json(run) for query, run in data["queries"].items()},
+        skipped={int(query) for query in data.get("skipped", [])},
         inputs=RunInputs.from_json(data["inputs"]) if data["inputs"] is not None else None,
     )
     return address, result
@@ -65,13 +71,31 @@ def result_from_json(data: dict[str, Any]) -> tuple[PropertyAddress, PropertyRes
 def _witness_to_json(witness: Optional[Witness]) -> Optional[dict[str, Any]]:
     if witness is None:
         return None
-    return {name: _value_to_json(value) for name, value in witness.items()}
+    return {
+        name: {"type": variable.typeName, "value": _value_to_json(variable.value)} for name, variable in witness.items()
+    }
 
 
 def _witness_from_json(data: Optional[dict[str, Any]]) -> Optional[Witness]:
     if data is None:
         return None
-    return {name: _value_from_json(value) for name, value in data.items()}
+    return {name: _variable_from_json(variable) for name, variable in data.items()}
+
+
+def _variable_from_json(data: dict[str, Any]) -> WitnessVariable:
+    if "type" in data:
+        return WitnessVariable(str(data["type"]), _value_from_json(data["value"]))
+    # Saved by an earlier version, without the type: the type of its shape will do.
+    value = _value_from_json(data)
+    return WitnessVariable(_type_of_shape(value), value)
+
+
+def _type_of_shape(value: WitnessValue) -> str:
+    if isinstance(value, dict):
+        return "record"
+    if not value.shape:
+        return "Real"
+    return f"Tensor Real [{', '.join(str(size) for size in value.shape)}]"
 
 
 def _value_to_json(value: WitnessValue) -> dict[str, Any]:

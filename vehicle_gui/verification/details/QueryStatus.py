@@ -17,7 +17,7 @@ class QueryStatus(Enum):
     QUEUED = "Waiting"
     TIMED_OUT = "Timed out"
     FAILED = "Solver failed"
-    NOT_NEEDED = "Not needed"  # The property was decided without it.
+    NOT_NEEDED = "Not needed"  # The property was decided without it, so it was skipped.
     NOT_RUN = "Not run"  # The run ended, undecided or stopped, before it.
     NOT_CHECKED = "Not checked"
 
@@ -32,6 +32,8 @@ class QueryStatus(Enum):
 
 
 def query_status(result: PropertyResult, query_id: int) -> QueryStatus:
+    if query_id in result.skipped:
+        return QueryStatus.NOT_NEEDED
     run: Optional[QueryRun] = result.queries.get(query_id)
     if run is not None:
         if run.failure is not None:
@@ -42,6 +44,7 @@ def query_status(result: PropertyResult, query_id: int) -> QueryStatus:
     if result.status.is_active:
         return QueryStatus.QUEUED
     if result.status.is_decided:
+        # Vehicle reports every query it skips; this is for results saved before skipped queries were kept.
         return QueryStatus.NOT_NEEDED
     if result.status is Status.UNDECIDED or result.queries:
         return QueryStatus.NOT_RUN

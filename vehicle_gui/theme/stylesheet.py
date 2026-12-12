@@ -559,6 +559,10 @@ QComboBox QAbstractItemView {{
     border: 1px solid {C.ERROR_BORDER};
     background: {C.MISSING_BACKGROUND};
 }}
+#FileField[invalid="true"] {{
+    border: 1px solid {C.ERROR_MARKER};
+    background: #FEF3F2;
+}}
 #FileFieldName[missing="true"] {{
     color: {C.ERROR_TEXT};
     font-weight: 400;

@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QWidget
 
 from vehicle_gui.error_handling import show_user_error
 from vehicle_gui.project.VerifySettings import VerifySettings
+from vehicle_gui.specification.ResolvedSummary import ResolvedSummary
 from vehicle_gui.specification.SpecFiles import SpecFiles
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecResources import SpecResources
@@ -31,6 +32,7 @@ class VerifyLauncher(QObject):
         model: SpecificationModel,
         files: SpecFiles,
         resources: SpecResources,
+        resolved: ResolvedSummary,
         inputs: CurrentInputs,
         results: VerificationResults,
         runner: VerificationRunner,
@@ -41,6 +43,7 @@ class VerifyLauncher(QObject):
         self._model = model
         self._files = files
         self._resources = resources
+        self._resolved = resolved
         self._inputs = inputs
         self._results = results
         self._runner = runner
@@ -63,6 +66,14 @@ class VerifyLauncher(QObject):
         if missing:
             show_user_error(
                 f"Choose something for {', '.join(missing)} on the Spec page first.",
+                title="Not ready to verify",
+                parent=self._window,
+            )
+            return
+        invalid = self._resolved.invalid()
+        if invalid:
+            show_user_error(
+                f"Vehicle can't use what is chosen for {', '.join(invalid)}: see the Spec page.",
                 title="Not ready to verify",
                 parent=self._window,
             )

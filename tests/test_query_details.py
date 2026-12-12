@@ -12,6 +12,7 @@ from vehicle_lang.verify import (
     QueryAddress,
     QueryError,
     QueryFinish,
+    QuerySkipped,
     QueryStart,
     SolverTimedOut,
 )
@@ -89,12 +90,13 @@ def test_query_statuses_follow_the_run() -> None:
     result = lambda: results.result(P)
     assert query_status(result(), 1) is QueryStatus.QUEUED
 
-    results.handle_event(PropertyStart(P))
+    results.handle_event(PropertyStart(P, 2))
     results.handle_event(QueryStart(QueryAddress(1, P)))
     assert query_status(result(), 1) is QueryStatus.SOLVING
     results.handle_event(QueryFinish(QueryAddress(1, P), False))
     results.handle_event(QueryStart(QueryAddress(2, P)))
     results.handle_event(QueryFinish(QueryAddress(2, P), True, {"x0": Fraction(1, 2)}))
+    results.handle_event(QuerySkipped(QueryAddress(3, P)))
     results.handle_event(PropertyFinish(P, False))
     assert [query_status(result(), q) for q in (1, 2, 3)] == [
         QueryStatus.UNSATISFIABLE,
@@ -104,17 +106,31 @@ def test_query_statuses_follow_the_run() -> None:
     assert result().queries[2].assignment == {"x0": Fraction(1, 2)}
 
     results.mark_queued(["p"], VerifySettings(solver=Path("/usr/bin/Marabou")), RUN_INPUTS)
-    results.handle_event(PropertyStart(P))
+    results.handle_event(PropertyStart(P, 2))
     results.handle_event(QueryStart(QueryAddress(1, P)))
     results.handle_event(QueryError(QueryAddress(1, P), SolverTimedOut(command=("marabou",))))
     assert [query_status(result(), q) for q in (1, 2)] == [QueryStatus.TIMED_OUT, QueryStatus.NOT_RUN]
+
+
+def test_skipped_queries_are_not_needed_as_soon_as_vehicle_says_so() -> None:
+    results = VerificationResults()
+    results.set_properties([PropertySummary(Provenance(1, 1, 1, 2), "p", "Bool", [])])
+    results.mark_queued(["p"], VerifySettings(), RUN_INPUTS)
+    results.handle_event(PropertyStart(P, 3))
+    results.handle_event(QueryStart(QueryAddress(1, P)))
+    results.handle_event(QuerySkipped(QueryAddress(3, P)))
+    assert [query_status(results.result(P), q) for q in (1, 2, 3)] == [
+        QueryStatus.SOLVING,
+        QueryStatus.QUEUED,
+        QueryStatus.NOT_NEEDED,
+    ]
 
 
 def test_a_stopped_run_leaves_its_unfinished_queries_not_run() -> None:
     results = VerificationResults()
     results.set_properties([PropertySummary(Provenance(1, 1, 1, 2), "p", "Bool", [])])
     results.mark_queued(["p"], VerifySettings(), RUN_INPUTS)
-    results.handle_event(PropertyStart(P))
+    results.handle_event(PropertyStart(P, 2))
     results.handle_event(QueryStart(QueryAddress(1, P)))
     results.stop()
     assert query_status(results.result(P), 1) is QueryStatus.NOT_RUN

@@ -7,6 +7,7 @@ from vehicle_gui.specification.code_editor import CodeEditor
 from vehicle_gui.specification.EditorPane import EditorPane
 from vehicle_gui.specification.ErrorsPanel import ErrorsPanel
 from vehicle_gui.specification.LineMarker import LineMarker
+from vehicle_gui.specification.ResolvedSummary import ResolvedSummary
 from vehicle_gui.specification.ResourcesPanel import ResourcesPanel
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecResources import SpecResources
@@ -25,11 +26,17 @@ class SpecificationView(QWidget):
     SIDE_PANEL_SHARE = 0.38
     SIDE_PANEL_WIDTH = 330
 
-    def __init__(self, model: SpecificationModel, resources: SpecResources, parent: QWidget | None = None):
+    def __init__(
+        self,
+        model: SpecificationModel,
+        resources: SpecResources,
+        resolved: ResolvedSummary,
+        parent: QWidget | None = None,
+    ):
         super().__init__(parent)
         self.editor = CodeEditor()
         self._editor_pane = EditorPane(self.editor)
-        self._resources_panel = ResourcesPanel(model, resources, self.editor.document())
+        self._resources_panel = ResourcesPanel(model, resources, resolved, self.editor.document())
         self._errors_panel = ErrorsPanel()
 
         self._side_panel = QStackedWidget()

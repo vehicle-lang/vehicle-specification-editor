@@ -13,6 +13,7 @@ from vehicle_lang.verify import (
     QueryAddress,
     QueryError,
     QueryFinish,
+    QuerySkipped,
     QueryStart,
     VerificationFinish,
     VerificationStart,
@@ -245,28 +246,30 @@ class VerificationResults(QObject):
             case MultiPropertyFinish():
                 self._group_status.pop(event.propertyName, None)
             case PropertyStart():
-                self._result_for(event.propertyAddress).start()
+                self._result_for(event.propertyAddress).start(event.timestamp, event.totalQueries)
             case PropertyFinish():
                 result = self._result_for(event.propertyAddress)
                 result.witness = event.witness
                 # A property whose solver couldn't decide a query stays undecided.
                 if result.status is not Status.UNDECIDED or not event.verified:
-                    result.finish(Status.HOLDS if event.verified else Status.FAILS)
+                    result.finish(Status.HOLDS if event.verified else Status.FAILS, event.timestamp)
             case QueryStart():
                 address = event.queryAddress
-                self._result_for(address.property).queries[address.queryID] = QueryRun()
+                self._result_for(address.property).queries[address.queryID] = QueryRun(started=event.timestamp)
+            case QuerySkipped():
+                self._result_for(event.queryAddress.property).skipped.add(event.queryAddress.queryID)
             case QueryFinish():
-                run = self._query_run(event.queryAddress)
+                run = self._query_run(event.queryAddress, event.timestamp)
                 run.satisfiable = event.satisfied
                 run.assignment = event.assignment
-                run.finish()
+                run.finish(event.timestamp)
             case QueryError():
-                run = self._query_run(event.queryAddress)
+                run = self._query_run(event.queryAddress, event.timestamp)
                 run.failure = event.failure
-                run.finish()
+                run.finish(event.timestamp)
                 result = self._result_for(event.queryAddress.property)
                 result.failure = event.failure
-                result.finish(Status.UNDECIDED)
+                result.finish(Status.UNDECIDED, event.timestamp)
             case VerificationStart() | VerificationFinish():
                 return
         self._schedule()
@@ -281,8 +284,8 @@ class VerificationResults(QObject):
             self._results[address] = self._new_result(Status.QUEUED)
         return self._results[address]
 
-    def _query_run(self, address: QueryAddress) -> QueryRun:
-        return self._result_for(address.property).queries.setdefault(address.queryID, QueryRun())
+    def _query_run(self, address: QueryAddress, timestamp: float) -> QueryRun:
+        return self._result_for(address.property).queries.setdefault(address.queryID, QueryRun(started=timestamp))
 
     def _new_result(self, status: Status) -> PropertyResult:
         solver = self._settings.solver.name if self._settings.solver is not None else "The solver"

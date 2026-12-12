@@ -16,4 +16,11 @@ To debug the application, run [vehicle_gui/__main__.py](vehicle_gui/__main__.py)
 
 ### Working with a non-published version of Vehicle
 
-Uninstall the version of `vehicle_lang` that was installed in your local environment and run `pip install -e ../vehicle/vehicle-python/` where the path points to the folder where the version of Vehicle that you want to use is.
+The GUI is developed against Vehicle's `dev` branch, which is a submodule in [vehicle/](vehicle/). Fetch it, and install its Python package in your environment in editable mode (this builds Vehicle, which needs GHC and Cabal and takes a few minutes):
+
+```sh
+git submodule update --init
+pip install -e vehicle/vehicle-python
+```
+
+To move to the latest `dev`, run `git submodule update --remote vehicle`, then install it again so that the Haskell part is rebuilt. To use another copy of Vehicle instead, install its `vehicle-python` folder the same way.

@@ -72,7 +72,7 @@ def test_resource_choices_round_trip_alongside_verify_settings(tmp_path: Path) -
     settings = VerifySettings(solver=Path("/bin/solver"), timeout=5)
     choices = ResourceChoices(
         networks={"acasXu": Path("/n/acasXu.onnx")},
-        parameters={"epsilon": 0.0, "n": 2, "flag": False},
+        parameters={"epsilon": "0.0", "n": "2", "flag": "False"},
         renderers={"Image": "Grayscale Image"},
     )
     project.save_verify_settings(settings)

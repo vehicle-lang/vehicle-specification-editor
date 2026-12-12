@@ -4,6 +4,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFrame, QGridLayout, QLabel, QWidget
 
 from vehicle_gui.components.Card import Card
+from vehicle_gui.specification.ResolvedSummary import ResolvedSummary
 from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.theme.Colors import Colors
 from vehicle_gui.theme.icons import pixmap
@@ -19,21 +20,21 @@ class Check:
     ok: bool
 
 
-def readiness_checks(resources: SpecResources, saved: bool) -> list[Check]:
+def readiness_checks(resources: SpecResources, resolved: ResolvedSummary, saved: bool) -> list[Check]:
     """What stands between the specification and verifying it."""
     summary = resources.summary
     checks = [Check("Saved", "Yes" if saved else "Not yet", saved)]
     if summary is None:
         return checks + [Check("Type-checks", "Checked when saved", False)]
     checks.append(Check("Type-checks", "No errors", True))
-    missing = set(resources.missing())
+    not_done = set(resources.missing()) | set(resolved.invalid())
     for label, declarations, verb in (
         ("Networks", summary.networks, "loaded"),
         ("Datasets", summary.datasets, "loaded"),
         ("Parameters", summary.parameters, "set"),
     ):
         if declarations:
-            done = sum(1 for d in declarations if d.name not in missing)
+            done = sum(1 for d in declarations if d.name not in not_done)
             checks.append(Check(label, f"{done} of {len(declarations)} {verb}", done == len(declarations)))
     count = len(summary.properties)
     checks.append(Check("Properties", f"{count} to verify" if count else "None declared", count > 0))

@@ -20,7 +20,7 @@ from vehicle_gui.specification.SpecFiles import SpecFiles
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecificationView import SpecificationView
 from vehicle_gui.specification.ServerDocument import ServerDocument
-from vehicle_gui.specification.ResolvedProperties import ResolvedProperties
+from vehicle_gui.specification.ResolvedSummary import ResolvedSummary
 from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.error_handling import show_failure
 from vehicle_gui.verification.CurrentInputs import CurrentInputs
@@ -51,8 +51,8 @@ class MainWindow(QMainWindow):
         self._model = SpecificationModel()
         self._renderers = RendererRegistry(RENDERERS_DIR)
         self.resources = SpecResources(self._model, self._renderers, self)
-        self._properties = ResolvedProperties(self._model, self.resources, self)
-        self.spec_view = SpecificationView(self._model, self.resources)
+        self._resolved = ResolvedSummary(self._model, self.resources, self)
+        self.spec_view = SpecificationView(self._model, self.resources, self._resolved)
         self._results = VerificationResults(self)
         self._store = ResultsStore(self._results, self)
         self._runner = VerificationRunner(self)
@@ -68,7 +68,7 @@ class MainWindow(QMainWindow):
         self._toolbar = Toolbar(self._switcher)
         self._launcher = VerifyLauncher(
             self, self._run_buttons.verify.settings_anchor,
-            self._model, self.files, self.resources, self._inputs, self._results, self._runner,
+            self._model, self.files, self.resources, self._resolved, self._inputs, self._results, self._runner,
         )
 
         self._sidebar = Sidebar()
@@ -158,7 +158,7 @@ class MainWindow(QMainWindow):
         self._model.signals.specification_path_changed.connect(self._on_spec_path_changed)
         self._model.signals.errors_changed.connect(self._on_errors_changed)
         self._model.signals.summary_changed.connect(self._on_summary_changed)
-        self._properties.changed.connect(self._on_properties_changed)
+        self._resolved.properties_changed.connect(self._on_properties_changed)
         # Queued, so that the file has finished opening behind the popup.
         self._model.signals.reading_crashed.connect(self._on_reading_crashed, Qt.ConnectionType.QueuedConnection)
         self.files.document.modificationChanged.connect(lambda _modified: self._show_document_state())

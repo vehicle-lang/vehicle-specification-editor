@@ -7,6 +7,7 @@ from vehicle_lang.list import SpecificationSummary
 
 from vehicle_gui.specification import resource_help
 from vehicle_gui.specification.ReadinessCard import ReadinessCard, readiness_checks
+from vehicle_gui.specification.ResolvedSummary import ResolvedSummary
 from vehicle_gui.specification.ResourceCards import FilesCard, ParametersCard, RenderersCard
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecResources import SpecResources
@@ -28,6 +29,7 @@ class ResourcesPanel(QScrollArea):
         self,
         model: SpecificationModel,
         resources: SpecResources,
+        resolved: ResolvedSummary,
         document: QTextDocument,
         parent: QWidget | None = None,
     ):
@@ -37,6 +39,7 @@ class ResourcesPanel(QScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._model = model
         self._resources = resources
+        self._resolved = resolved
         self._document = document
 
         content = QWidget()
@@ -52,6 +55,7 @@ class ResourcesPanel(QScrollArea):
         self._built_for: Optional[SpecificationSummary] = None
         self._cards: list[_Refreshable] = []
         resources.changed.connect(self._update)
+        resolved.changed.connect(self._update)
         document.modificationChanged.connect(lambda _modified: self._update())
 
     def _update(self) -> None:
@@ -61,7 +65,7 @@ class ResourcesPanel(QScrollArea):
         for card in self._cards:
             card.refresh()
         saved = self._model.get_specification_path() is not None and not self._document.isModified()
-        self._readiness.show_checks(readiness_checks(self._resources, saved))
+        self._readiness.show_checks(readiness_checks(self._resources, self._resolved, saved))
 
     def _build_cards(self, summary: Optional[SpecificationSummary]) -> None:
         for card in self._cards:
@@ -76,15 +80,15 @@ class ResourcesPanel(QScrollArea):
         if summary.networks:
             cards.append(FilesCard(
                 "Networks", resource_help.NETWORKS, summary.networks, "ONNX networks (*.onnx);;All Files (*)",
-                resources.network, resources.set_network, lambda: resources.folder,
+                resources.network, resources.set_network, lambda: resources.folder, self._resolved.problems,
             ))
         if summary.datasets:
             cards.append(FilesCard(
                 "Datasets", resource_help.DATASETS, summary.datasets, "All Files (*)",
-                resources.dataset, resources.set_dataset, lambda: resources.folder,
+                resources.dataset, resources.set_dataset, lambda: resources.folder, self._resolved.problems,
             ))
         if summary.parameters:
-            cards.append(ParametersCard(resources, summary.parameters))
+            cards.append(ParametersCard(resources, summary.parameters, self._resolved.problems))
         if summary.types:
             cards.append(RenderersCard(resources, summary.types))
         for index, card in enumerate(cards):

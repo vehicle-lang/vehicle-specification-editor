@@ -26,7 +26,7 @@ class HoldsCard(ResultCard):
         self._message.heading.setText(f"{name} holds")
         if result.witness:
             self._message.text.setText(f"{result.solver} found values that make {name} true.")
-            self._witness.show_witness(property_name, result.witness)
+            self._witness.show_witness(result.witness)
             self._buttons.show_witness(result.witness, f"{property_name}-witness.json")
             self._witness.show()
             self._buttons.show()

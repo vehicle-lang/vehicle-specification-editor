@@ -28,7 +28,7 @@ class RunInputs:
             specification=hashlib.sha256(text.encode("utf-8")).hexdigest(),
             networks=_files(choices.networks),
             datasets=_files(choices.datasets),
-            parameters=_sorted({name: repr(value) for name, value in choices.parameters.items()}),
+            parameters=_sorted(dict(choices.parameters)),
         )
 
     def changes_since(self, earlier: "RunInputs") -> list[str]:

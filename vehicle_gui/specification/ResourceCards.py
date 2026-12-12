@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from PyQt6.QtWidgets import QVBoxLayout, QWidget
+from vehicle_lang.error import VehicleUserError
 from vehicle_lang.list import DatasetSummary, NetworkSummary, ParameterSummary, TypeSummary
 
 from vehicle_gui.components.Card import Card
@@ -18,6 +19,9 @@ from vehicle_gui.specification.ParameterField import ParameterField
 from vehicle_gui.specification.RendererField import RendererField
 from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.theme.stylesheet import CODE_FONT_SIZE
+
+Problems = Callable[[str], tuple[VehicleUserError, ...]]
+"""What Vehicle found wrong with what was chosen for a declaration, by name."""
 
 
 class FilesCard(Card):
@@ -32,10 +36,12 @@ class FilesCard(Card):
         chosen: Callable[[str], Optional[Path]],
         choose: Callable[[str, Optional[Path]], None],
         folder: Callable[[], Optional[Path]],
+        problems: Problems,
     ):
         super().__init__(title, help_text=help_text)
         self.body.setSpacing(_DECLARATION_SPACING)
         self._chosen = chosen
+        self._problems = problems
         self._fields: dict[str, FileField] = {}
         for declaration in declarations:
             field = FileField(f"Choose a file for {declaration.name}", file_filter, folder)
@@ -47,13 +53,15 @@ class FilesCard(Card):
     def refresh(self) -> None:
         for name, field in self._fields.items():
             field.show_file(self._chosen(name))
+            field.show_problems(self._problems(name))
 
 
 class ParametersCard(Card):
-    def __init__(self, resources: SpecResources, parameters: list[ParameterSummary]):
+    def __init__(self, resources: SpecResources, parameters: list[ParameterSummary], problems: Problems):
         super().__init__("Parameters", help_text=resource_help.PARAMETERS)
         self.body.setSpacing(_DECLARATION_SPACING)
         self._resources = resources
+        self._problems = problems
         self._fields: dict[str, ParameterField] = {}
         for parameter in parameters:
             field = ParameterField(parameter.typeText, required=not parameter.inferable)
@@ -65,6 +73,7 @@ class ParametersCard(Card):
         for name, field in self._fields.items():
             if not field.hasFocus():  # Don't overwrite what is being typed.
                 field.show_value(self._resources.parameter(name))
+            field.show_problems(self._problems(name))
 
 
 class RenderersCard(Card):

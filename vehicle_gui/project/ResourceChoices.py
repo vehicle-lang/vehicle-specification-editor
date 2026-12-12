@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-ParameterValue = float | int | bool
+ParameterValue = str
+"""A parameter's value as the user wrote it; Vehicle reads it, and says if it isn't one of the parameter's type."""
 
 
 @dataclass
@@ -36,6 +37,11 @@ class ResourceChoices:
         return ResourceChoices(
             networks={name: Path(path) for name, path in data.get("networks", {}).items()},
             datasets={name: Path(path) for name, path in data.get("datasets", {}).items()},
-            parameters=dict(data.get("parameters", {})),
+            parameters={name: _parameter_text(value) for name, value in data.get("parameters", {}).items()},
             renderers=dict(data.get("renderers", {})),
         )
+
+
+def _parameter_text(value: Any) -> ParameterValue:
+    """Earlier versions saved values read by the GUI, as numbers and booleans, rather than text."""
+    return value if isinstance(value, str) else str(value)

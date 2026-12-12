@@ -19,7 +19,6 @@ class RunningCard(ResultCard):
         self._message.show_badge(Status.VERIFYING)
         self._progress = QProgressBar()
         self._progress.setObjectName("RunningProgress")
-        self._progress.setRange(0, 0)  # How much is left isn't known.
         self._progress.setTextVisible(False)
         self._progress.setFixedSize(280, 6)
         self._message.extra.addWidget(self._progress, alignment=self._message.heading.alignment())
@@ -42,4 +41,17 @@ class RunningCard(ResultCard):
         self._note.setText(
             f"If {result.solver} finds a counter-example it appears here straight away, and verification stops."
         )
+        self._show_progress(result)
         self._progress.show()
+
+    def _show_progress(self, result: PropertyResult) -> None:
+        """How many of its queries are done; moving back and forth until their number is known."""
+        total = result.total_queries
+        if not total:
+            self._progress.setRange(0, 0)
+            self._progress.setToolTip("")
+            return
+        done = result.queries_done()
+        self._progress.setRange(0, total)
+        self._progress.setValue(done)
+        self._progress.setToolTip(f"{done} of {total} queries done")

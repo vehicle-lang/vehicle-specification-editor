@@ -41,7 +41,6 @@ class PropertyPanel(QWidget):
         self._header.verify_requested.connect(self.verify_requested)
         self._header.stop_requested.connect(self.stop_requested)
         self._header.line_requested.connect(self.line_requested)
-        self._rendering = rendering
         self._result = ResultView(results, rendering)
         self._result.verify_requested.connect(self.verify_requested)
         self._result.longer_limit_requested.connect(self.longer_limit_requested)
@@ -75,7 +74,6 @@ class PropertyPanel(QWidget):
         except OSError:
             self._specification_text = ""
         self._result.set_network_count(len(summary.networks) if summary is not None else 0)
-        self._rendering.show_specification(self._specification_text, summary)
 
     def set_can_verify(self, can_verify: bool) -> None:
         """Whether a verification could be started now, i.e. none is running."""

@@ -4,6 +4,7 @@ import pytest
 from vehicle_lang.list import SpecificationSummary, list_entities
 
 from vehicle_gui.project.SpecProject import SpecProject
+from vehicle_gui.specification.ResolvedSummary import ResolvedSummary
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.renderers.RendererRegistry import RendererRegistry
 from vehicle_gui.specification.SpecResources import SpecResources
@@ -65,9 +66,9 @@ def test_inferable_parameters_are_not_missing(projects: Path) -> None:
     assert "n" not in resources.missing()
     assert "epsilon" in resources.missing()
 
-    resources.set_parameter("epsilon", 0.0)
+    resources.set_parameter("epsilon", "0.0")
     assert "epsilon" not in resources.missing()
-    assert resources.snapshot().parameters == {"epsilon": 0.0}
+    assert resources.snapshot().parameters == {"epsilon": "0.0"}
 
 
 def test_renderers_default_to_one_that_can_draw_the_type(projects: Path) -> None:
@@ -80,11 +81,9 @@ def test_renderers_default_to_one_that_can_draw_the_type(projects: Path) -> None
 
 
 def test_sizes_that_depend_on_a_dataset_are_worked_out_from_the_one_chosen(projects: Path) -> None:
-    from vehicle_gui.specification.ResolvedProperties import ResolvedProperties
-
     model = SpecificationModel()
     resources = SpecResources(model, RendererRegistry())
-    properties = ResolvedProperties(model, resources)
+    properties = ResolvedSummary(model, resources)
     spec = FIXTURES / "mnist-robustness.vcl"
     _open(model, spec)
     [robust] = properties.properties
@@ -103,3 +102,31 @@ def test_sizes_that_depend_on_a_dataset_are_worked_out_from_the_one_chosen(proje
     resources.set_dataset("trainingLabels", None)
     properties._update()
     assert properties.properties[0].dimensions is None
+
+
+def test_vehicle_says_what_is_wrong_with_a_choice(projects: Path) -> None:
+    model = SpecificationModel()
+    resources = SpecResources(model, RendererRegistry())
+    resolved = ResolvedSummary(model, resources)
+    _open(model, FIXTURES / "mnist-robustness.vcl")
+    assert resolved.invalid() == []
+
+    resources.set_parameter("epsilon", "abc")
+    resources.set_dataset("trainingLabels", FIXTURES / "missing.idx")
+    resolved._update()
+    assert resolved.invalid() == ["trainingLabels", "epsilon"]
+    [problem] = resolved.problems("epsilon")
+    assert "could not be parsed" in problem.problem
+
+    # Vehicle reads fractions, which the GUI's own reading didn't.
+    resources.set_parameter("epsilon", "1/255")
+    resources.set_dataset("trainingLabels", None)
+    resolved._update()
+    assert resolved.invalid() == [] and resolved.problems("epsilon") == ()
+
+
+def test_parameter_values_saved_as_numbers_are_read_as_text() -> None:
+    from vehicle_gui.project.ResourceChoices import ResourceChoices
+
+    choices = ResourceChoices.from_json({"parameters": {"epsilon": 0.1, "flag": True, "n": 3}})
+    assert choices.parameters == {"epsilon": "0.1", "flag": "True", "n": "3"}

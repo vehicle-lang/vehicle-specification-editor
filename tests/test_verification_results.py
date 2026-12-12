@@ -11,6 +11,9 @@ from vehicle_lang.verify import (
     PropertyStart,
     QueryAddress,
     QueryError,
+    QueryFinish,
+    QuerySkipped,
+    QueryStart,
     SolverTimedOut,
 )
 
@@ -49,16 +52,33 @@ def test_a_group_fails_if_any_sub_property_fails() -> None:
     assert combined_status([Status.HOLDS, Status.HOLDS]) is Status.HOLDS
 
 
+def test_times_and_progress_come_from_vehicles_events() -> None:
+    results = _results(_property("p"))
+    p = scalar_address("p")
+    results.mark_queued(["p"], SETTINGS, INPUTS)
+    results.handle_event(PropertyStart(p, 3, timestamp=100.0))
+    results.handle_event(QueryStart(QueryAddress(1, p), timestamp=100.5))
+    results.handle_event(QueryFinish(QueryAddress(1, p), False, timestamp=102.0))
+    result = results.result(p)
+    assert (result.total_queries, result.queries_done()) == (3, 1)
+    results.handle_event(QuerySkipped(QueryAddress(2, p), timestamp=102.0))
+    results.handle_event(QuerySkipped(QueryAddress(3, p), timestamp=102.0))
+    assert result.queries_done() == 3
+    results.handle_event(PropertyFinish(p, verified=True, timestamp=102.5))
+    assert result.queries[1].duration == 1.5
+    assert result.duration == 2.5
+
+
 def test_a_run_takes_properties_from_waiting_to_decided() -> None:
     results = _results(_property("p1"), _property("p2"))
     p1, p2 = scalar_address("p1"), scalar_address("p2")
     results.mark_queued(["p1", "p2"], SETTINGS, INPUTS)
     assert results.status(p1) is Status.QUEUED and results.running
 
-    results.handle_event(PropertyStart(p1))
+    results.handle_event(PropertyStart(p1, 1))
     assert results.status(p1) is Status.VERIFYING
     results.handle_event(PropertyFinish(p1, verified=True))
-    results.handle_event(PropertyStart(p2))
+    results.handle_event(PropertyStart(p2, 1))
     results.handle_event(PropertyFinish(p2, verified=False))
 
     assert results.status(p1) is Status.HOLDS
@@ -73,7 +93,7 @@ def test_a_timeout_leaves_the_property_undecided() -> None:
     results = _results(_property("p"))
     address = scalar_address("p")
     results.mark_queued(["p"], SETTINGS, INPUTS)
-    results.handle_event(PropertyStart(address))
+    results.handle_event(PropertyStart(address, 1))
     results.handle_event(QueryError(QueryAddress(1, address), SolverTimedOut(command=("marabou",))))
     results.handle_event(PropertyFinish(address, verified=True))
     assert results.status(address) is Status.UNDECIDED
@@ -89,7 +109,7 @@ def test_sub_properties_are_found_as_they_are_verified() -> None:
     results.handle_event(MultiPropertyStart("robust"))
     for index, verified in [(1, False), (0, True)]:
         address = PropertyAddress("robust", (index,))
-        results.handle_event(PropertyStart(address))
+        results.handle_event(PropertyStart(address, 1))
         results.handle_event(PropertyFinish(address, verified=verified))
 
     assert [display_name(a) for a in results.sub_properties("robust")] == ["robust[0]", "robust[1]"]
@@ -107,7 +127,7 @@ def test_known_dimensions_give_sub_properties_before_a_run() -> None:
 def test_stopping_a_run_unmarks_what_it_did_not_reach() -> None:
     results = _results(_property("p1"), _property("p2"))
     results.mark_queued(["p1", "p2"], SETTINGS, INPUTS)
-    results.handle_event(PropertyStart(scalar_address("p1")))
+    results.handle_event(PropertyStart(scalar_address("p1"), 1))
     results.handle_event(PropertyFinish(scalar_address("p1"), verified=True))
     results.stop()
     assert results.counts() == {Status.HOLDS: 1, Status.NOT_CHECKED: 1}
@@ -157,7 +177,7 @@ def test_changes_are_announced_together() -> None:
     seen = []
     results.changed.connect(lambda: seen.append(True))
     results.mark_queued(["p"], SETTINGS, INPUTS)
-    results.handle_event(PropertyStart(scalar_address("p")))
+    results.handle_event(PropertyStart(scalar_address("p"), 1))
     assert seen == []
     results.flush()
     assert seen == [True]

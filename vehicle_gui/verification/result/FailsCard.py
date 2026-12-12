@@ -69,7 +69,7 @@ class FailsCard(ResultCard):
             self.set_count(1)
             self._heading.show()
             self._caption.setText(f"These values make {name} false.")
-            self._witness.show_witness(property_name, result.witness)
+            self._witness.show_witness(result.witness)
             self._buttons.show_witness(result.witness, f"{property_name}-counter-example.json")
             self._witness.show()
             self._buttons.show()

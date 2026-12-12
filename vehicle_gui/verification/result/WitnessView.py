@@ -4,7 +4,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
-from vehicle_lang.verify import Witness, WitnessValue
+from vehicle_lang.verify import Witness, WitnessVariable
 
 from vehicle_gui.components.DeclarationHeading import DeclarationHeading
 from vehicle_gui.components.RendererMenu import RendererMenu
@@ -22,28 +22,29 @@ class WitnessView(QWidget):
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(10)
-        self._shown: Optional[tuple[str, Witness, int]] = None
+        self._shown: Optional[tuple[Witness, int]] = None
 
-    def show_witness(self, property_name: str, witness: Witness) -> None:
+    def show_witness(self, witness: Witness) -> None:
         # Results are shown again many times a second during a run: draw only what changed.
         shown = self._shown
-        if shown is not None and shown[0] == property_name and shown[1] is witness and shown[2] == self._rendering.generation:
+        if shown is not None and shown[0] is witness and shown[1] == self._rendering.generation:
             return
-        self._shown = (property_name, witness, self._rendering.generation)
+        self._shown = (witness, self._rendering.generation)
         clear_layout(self._layout)
-        for name, value in witness.items():
-            self._layout.addWidget(self._box(property_name, name, value))
+        for name, variable in witness.items():
+            self._layout.addWidget(self._box(name, variable))
 
-    def _box(self, property_name: str, name: str, value: WitnessValue) -> QWidget:
+    def _box(self, name: str, variable: WitnessVariable) -> QWidget:
+        value = variable.value
         if isinstance(value, dict):
             # A record: its fields as text, until renderers can draw records.
-            return _VariableBox(DeclarationHeading(name, "record"), None, _text(value_text(value)))
+            return _VariableBox(DeclarationHeading(name, variable.typeName), None, _text(value_text(value)))
         data = to_array(value)
-        look = self._rendering.look(property_name, name, data.shape)
+        look = self._rendering.look(variable.typeName)
         renderer = self._rendering.create_renderer(look)
         renderer.render(data)
         chooser = _RendererButton(look, lambda chosen: self._rendering.choose_renderer(look, chosen))
-        return _VariableBox(DeclarationHeading(name, look.type_name or look.type_text), chooser, renderer.widget)
+        return _VariableBox(DeclarationHeading(name, look.type_name), chooser, renderer.widget)
 
 
 class _VariableBox(QFrame):
@@ -81,11 +82,7 @@ class _RendererButton(QToolButton):
         super().__init__()
         self.setObjectName("RendererButton")
         self.setText(look.renderer)
-        self.setToolTip(
-            f"Drawn with the {look.renderer} renderer chosen for {look.type_name} on the Spec page"
-            if look.type_name
-            else "Its type couldn't be told, so it is shown as text"
-        )
+        self.setToolTip(f"Drawn with the {look.renderer} renderer chosen for {look.type_name}")
         if len(look.options) > 1:
             menu = RendererMenu(look.options, self)
             menu.set_current(look.renderer)

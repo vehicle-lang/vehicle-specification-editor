@@ -7,7 +7,7 @@ import pytest
 from vehicle_lang._ast._nodes import Provenance
 from vehicle_lang._ast.common import DenseTensor
 from vehicle_lang.list import PropertySummary
-from vehicle_lang.verify import PropertyAddress, SolverFailed, SolverTimedOut
+from vehicle_lang.verify import PropertyAddress, SolverFailed, SolverTimedOut, WitnessVariable
 
 from vehicle_gui.project.ResourceChoices import ResourceChoices
 from vehicle_gui.project.SpecProject import SpecProject
@@ -20,7 +20,7 @@ from vehicle_gui.verification.Status import Status
 from vehicle_gui.verification.VerificationResults import VerificationResults, scalar_address
 from vehicle_gui.verification.wording import results_summary
 
-INPUTS = RunInputs.of("@property p : Bool", ResourceChoices(parameters={"eps": 0.1}))
+INPUTS = RunInputs.of("@property p : Bool", ResourceChoices(parameters={"eps": "0.1"}))
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -41,13 +41,15 @@ def _failing() -> PropertyResult:
         timeout=60,
         duration=1.5,
         witness={
-            "x": DenseTensor((2,), (Fraction(1, 3), Fraction(-2))),
-            "r": {"a": DenseTensor((), (Fraction(5),))},
+            "x": WitnessVariable("Input", DenseTensor((2,), (Fraction(1, 3), Fraction(-2)))),
+            "r": WitnessVariable("Pair", {"a": DenseTensor((), (Fraction(5),))}),
         },
+        total_queries=3,
         queries={
             1: QueryRun(duration=0.5, satisfiable=False),
             2: QueryRun(duration=1.0, satisfiable=True, assignment={"x0": Fraction(1, 3), "y0": Fraction(7, 2)}),
         },
+        skipped={3},
         inputs=INPUTS,
     )
 
@@ -73,9 +75,22 @@ def test_results_are_written_and_read_back_unchanged() -> None:
         assert read.status is result.status and read.witness == result.witness
         assert read.failure == result.failure and read.inputs == result.inputs
         assert read.elapsed() == result.duration
+        assert read.total_queries == result.total_queries and read.skipped == result.skipped
         assert {query: (run.satisfiable, run.assignment, run.failure, run.duration) for query, run in read.queries.items()} == {
             query: (run.satisfiable, run.assignment, run.failure, run.duration) for query, run in result.queries.items()
         }
+
+
+def test_witnesses_saved_without_their_types_are_read_with_the_type_of_their_shape() -> None:
+    data = result_to_json(scalar_address("p"), _failing())
+    data["witness"] = {"x": {"shape": [2], "values": ["1/3", "-2"]}, "s": {"shape": [], "values": ["1"]}}
+    del data["skipped"], data["total_queries"]
+    _, read = result_from_json(data)
+    assert {name: variable.typeName for name, variable in read.witness.items()} == {
+        "x": "Tensor Real [2]",
+        "s": "Real",
+    }
+    assert read.skipped == set() and read.total_queries is None
 
 
 def test_results_come_back_when_a_specification_is_opened_again(tmp_path: Path) -> None:

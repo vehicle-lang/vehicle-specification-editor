@@ -3,7 +3,9 @@ from typing import Callable, Optional
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
+from vehicle_lang.error import VehicleUserError
 
+from vehicle_gui.specification.resource_problems import problems_text
 from vehicle_gui.theme.icons import icon
 from vehicle_gui.theme.stylesheet import set_style_property
 
@@ -68,6 +70,13 @@ class FileField(QFrame):
         # Set on the name too: Qt doesn't re-apply a child's style when its parent's property changes.
         for widget in (self, self._name):
             set_style_property(widget, "missing", path is None)
+
+    def show_problems(self, problems: tuple[VehicleUserError, ...]) -> None:
+        """What Vehicle found wrong with the chosen file, if anything, e.g. a dataset of the wrong shape."""
+        path = self._path
+        self.setToolTip(problems_text(problems))
+        set_style_property(self, "invalid", bool(problems))
+        self._name.setToolTip("" if path is None or problems else str(path))
 
     def _choose(self) -> None:
         chosen, _ = QFileDialog.getOpenFileName(self, self._dialog_title, self._start_at(), self._file_filter)

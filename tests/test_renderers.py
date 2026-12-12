@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 from vehicle_lang._ast.common import DenseTensor
 from vehicle_lang.list import list_entities
+from vehicle_lang.verify import WitnessVariable
 
 from vehicle_gui.renderers.RendererRegistry import RendererRegistry
 from vehicle_gui.renderers.type_shapes import tensor_shape
 from vehicle_gui.renderers.values import to_array, witness_json, witness_text
-from vehicle_gui.verification.witness_types import WitnessTypes
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -32,30 +32,31 @@ def test_tensor_shapes_are_read_from_types_and_their_synonyms() -> None:
     assert tensor_shape("Unknown") is None
 
 
-@pytest.mark.parametrize(
-    "spec, property_name, variable, shape, expected",
-    [
-        # From the first argument of `validInput : UnnormalisedInputVector -> Bool`, though three types are [5].
-        ("acasXu", "property2", "x", (5,), "UnnormalisedInputVector"),
-        # Quantified in `robustAround`, and passed to `boundedByEpsilon : Image -> Bool`.
-        ("mnist-robustness", "robust", "perturbation", (28, 28), "Image"),
-        ("windController", "safe", "x", (2,), "InputVector"),
-        # No type of the value's shape.
-        ("acasXu", "property2", "x", (3,), None),
-    ],
-)
-def test_a_witness_variables_type_is_told_from_the_specification(spec, property_name, variable, shape, expected) -> None:
-    path = FIXTURES / f"{spec}.vcl"
-    type_ = WitnessTypes(path.read_text(), list_entities(path)).type_of(property_name, variable, shape)
-    assert (type_.name if type_ else None) == expected
+def test_a_witness_variable_is_drawn_with_the_renderer_chosen_for_its_type(tmp_path: Path, monkeypatch) -> None:
+    from vehicle_gui.project.SpecProject import SpecProject
+    from vehicle_gui.specification.SpecificationModel import SpecificationModel
+    from vehicle_gui.specification.SpecResources import SpecResources
+    from vehicle_gui.verification.WitnessRendering import WitnessRendering
 
+    monkeypatch.setattr(SpecProject.__init__, "__defaults__", (tmp_path,))
+    model = SpecificationModel()
+    registry = RendererRegistry()
+    resources = SpecResources(model, registry)
+    path = FIXTURES / "mnist-robustness.vcl"
+    model.set_specification_path(path)
+    model.set_summary(list_entities(path))
+    rendering = WitnessRendering(resources, registry)
 
-def test_a_type_written_where_the_variable_is_quantified_comes_first() -> None:
-    path = FIXTURES / "acasXu.vcl"
-    text = path.read_text().replace("forall x . validInput x", "forall x : InputVector . validInput x", 1)
-    summary = list_entities(path)
-    first = summary.properties[0].name
-    assert WitnessTypes(text, summary).type_of(first, "x", (5,)).name == "InputVector"
+    resources.set_renderer("Image", "Grayscale Image")
+    image = rendering.look("Image")
+    assert (image.type_name, image.type_text, image.renderer) == ("Image", "Tensor Real [28, 28]", "Grayscale Image")
+
+    # The type of a variable without a type annotation, which has no synonym: a renderer is chosen for it all the same.
+    plain = rendering.look("Tensor Real [28, 28]")
+    assert (plain.type_name, plain.type_text, plain.renderer) == ("Tensor Real [28, 28]", "Tensor Real [28, 28]", "Text")
+    rendering.choose_renderer(plain, "Grayscale Image")
+    assert rendering.look("Tensor Real [28, 28]").renderer == "Grayscale Image"
+    assert rendering.look("Image").renderer == "Grayscale Image"
 
 
 def test_user_renderers_are_loaded_and_a_broken_file_is_skipped(tmp_path: Path) -> None:
@@ -80,7 +81,7 @@ def test_user_renderers_are_loaded_and_a_broken_file_is_skipped(tmp_path: Path) 
 def test_witness_values_become_arrays_text_and_json() -> None:
     tensor = DenseTensor((2, 2), (Fraction(1, 2), Fraction(0), Fraction(1), Fraction(-3, 4)))
     assert np.array_equal(to_array(tensor), np.array([[0.5, 0.0], [1.0, -0.75]]))
-    witness = {"x": tensor}
+    witness = {"x": WitnessVariable("Matrix", tensor)}
     assert witness_text(witness) == "x = [[0.5 0]\n [1 -0.75]]"
     assert witness_json(witness) == {"x": [[0.5, 0.0], [1.0, -0.75]]}
 
