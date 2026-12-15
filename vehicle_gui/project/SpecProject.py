@@ -5,6 +5,7 @@ import json
 import shutil
 from pathlib import Path
 
+from vehicle_gui.project.LogicChoice import LogicChoice
 from vehicle_gui.project.ResourceChoices import ResourceChoices
 from vehicle_gui.project.VerifySettings import VerifySettings
 from vehicle_gui.settings import SPECS_DIR
@@ -88,6 +89,13 @@ class SpecProject:
 
     def save_resource_choices(self, choices: ResourceChoices) -> None:
         self._save_section("resources", choices.to_json())
+
+    def load_training_logic(self) -> LogicChoice:
+        """The logic, and its parameters' values, last chosen on the Training page, if any."""
+        return LogicChoice.from_json(self._load_section("trainingLogic"))
+
+    def save_training_logic(self, choice: LogicChoice) -> None:
+        self._save_section("trainingLogic", choice.to_json())
 
     def _load_section(self, name: str) -> dict:
         return self._load_settings().get(name, {})

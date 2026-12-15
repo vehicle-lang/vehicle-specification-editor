@@ -85,7 +85,7 @@ def test_many_queries_under_one_operator_share_a_block() -> None:
 
 def test_query_statuses_follow_the_run() -> None:
     results = VerificationResults()
-    results.set_properties([PropertySummary(Provenance(1, 1, 1, 2), "p", "Bool", [])])
+    results.set_properties([PropertySummary(Provenance(1, 1, 1, 2), "p", "Bool", [], [])])
     results.mark_queued(["p"], VerifySettings(solver=Path("/usr/bin/Marabou")), RUN_INPUTS)
     result = lambda: results.result(P)
     assert query_status(result(), 1) is QueryStatus.QUEUED
@@ -114,7 +114,7 @@ def test_query_statuses_follow_the_run() -> None:
 
 def test_skipped_queries_are_not_needed_as_soon_as_vehicle_says_so() -> None:
     results = VerificationResults()
-    results.set_properties([PropertySummary(Provenance(1, 1, 1, 2), "p", "Bool", [])])
+    results.set_properties([PropertySummary(Provenance(1, 1, 1, 2), "p", "Bool", [], [])])
     results.mark_queued(["p"], VerifySettings(), RUN_INPUTS)
     results.handle_event(PropertyStart(P, 3))
     results.handle_event(QueryStart(QueryAddress(1, P)))
@@ -128,7 +128,7 @@ def test_skipped_queries_are_not_needed_as_soon_as_vehicle_says_so() -> None:
 
 def test_a_stopped_run_leaves_its_unfinished_queries_not_run() -> None:
     results = VerificationResults()
-    results.set_properties([PropertySummary(Provenance(1, 1, 1, 2), "p", "Bool", [])])
+    results.set_properties([PropertySummary(Provenance(1, 1, 1, 2), "p", "Bool", [], [])])
     results.mark_queued(["p"], VerifySettings(), RUN_INPUTS)
     results.handle_event(PropertyStart(P, 2))
     results.handle_event(QueryStart(QueryAddress(1, P)))

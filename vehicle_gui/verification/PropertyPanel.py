@@ -92,8 +92,13 @@ class PropertyPanel(QWidget):
         self._refresh()
 
     def _refresh(self) -> None:
-        self._banner.show_changes(self._results.changes())
         address = self._address
+        name = address.propertyName if address is not None else None
+        self._banner.show_changes(
+            name,
+            self._results.changes(name) if name is not None else [],
+            [other for other in self._results.out_of_date() if other != name],
+        )
         if address is None or self._results.summary(address.propertyName) is None:
             return
         summary = self._results.summary(address.propertyName)

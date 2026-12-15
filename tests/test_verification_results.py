@@ -19,6 +19,7 @@ from vehicle_lang.verify import (
 
 from vehicle_gui.project.ResourceChoices import ResourceChoices
 from vehicle_gui.project.VerifySettings import VerifySettings
+from vehicle_gui.verification.InputChange import InputChange, joined
 from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status, combined_status
 from vehicle_gui.verification.VerificationResults import VerificationResults, display_name, scalar_address
@@ -35,8 +36,8 @@ def app():
     return QCoreApplication.instance() or QCoreApplication([])
 
 
-def _property(name: str, dimensions: list[int] | None = []) -> PropertySummary:
-    return PropertySummary(provenance=_HERE, name=name, typeText="Bool", dimensions=dimensions)
+def _property(name: str, dimensions: list[int] | None = [], dependencies: list[str] = []) -> PropertySummary:
+    return PropertySummary(provenance=_HERE, name=name, typeText="Bool", dimensions=dimensions, dependencies=dependencies)
 
 
 def _results(*properties: PropertySummary) -> VerificationResults:
@@ -142,15 +143,15 @@ def test_results_are_kept_for_one_property_when_another_is_verified() -> None:
 
 
 def test_results_become_out_of_date_when_what_they_were_found_with_changes() -> None:
-    results = _results(_property("p1"), _property("p2"))
+    results = _results(_property("p1", dependencies=["eps"]), _property("p2"))
     results.set_current_inputs(INPUTS)
     results.mark_queued(["p1"], SETTINGS, INPUTS)
     results.handle_event(PropertyFinish(scalar_address("p1"), verified=True))
     assert results.changes() == []
 
-    edited = RunInputs.of("@property p : Bool -- edited", ResourceChoices(parameters={"eps": 0.1}))
+    edited = RunInputs.of("@property p : Bool -- edited", ResourceChoices(parameters={"eps": "0.1"}))
     results.set_current_inputs(edited)
-    assert results.changes() == ["the specification", "the parameters"]
+    assert results.changes() == [InputChange("specification"), InputChange("parameter", "eps")]
     assert results.status(scalar_address("p1")) is Status.HOLDS
 
     # Undoing the edit brings them back up to date.
@@ -161,6 +162,62 @@ def test_results_become_out_of_date_when_what_they_were_found_with_changes() -> 
     results.mark_queued(["p1"], SETTINGS, edited)
     results.handle_event(PropertyFinish(scalar_address("p1"), verified=True))
     assert results.changes() == []
+
+
+def test_only_results_that_depend_on_a_changed_resource_become_out_of_date() -> None:
+    text = "@property p : Bool"
+    before = ResourceChoices(parameters={"eps": "0.1", "n": "3"})
+    results = _results(
+        _property("uses_eps", dependencies=["eps"]),
+        _property("uses_n", dimensions=[2], dependencies=["n"]),
+        _property("uses_nothing"),
+    )
+    results.set_current_inputs(RunInputs.of(text, before))
+    results.mark_queued(["uses_eps", "uses_n", "uses_nothing"], SETTINGS, RunInputs.of(text, before))
+    for address in (scalar_address("uses_eps"), PropertyAddress("uses_n", (0,)), PropertyAddress("uses_n", (1,)),
+                    scalar_address("uses_nothing")):
+        results.handle_event(PropertyFinish(address, verified=True))
+
+    results.set_current_inputs(RunInputs.of(text, ResourceChoices(parameters={"eps": "0.2", "n": "3"})))
+    assert results.out_of_date() == ["uses_eps"]
+    assert results.changes("uses_eps") == [InputChange("parameter", "eps")]
+    assert results.changes("uses_n") == [] and results.changes("uses_nothing") == []
+
+    # A group is out of date if its sub-properties are.
+    results.set_current_inputs(RunInputs.of(text, ResourceChoices(parameters={"eps": "0.1", "n": "4"})))
+    assert results.out_of_date() == ["uses_n"]
+
+    # Any edit to the text may change any property.
+    results.set_current_inputs(RunInputs.of(text + " -- edited", before))
+    assert results.out_of_date() == ["uses_eps", "uses_n", "uses_nothing"]
+
+
+def test_the_property_list_marks_out_of_date_rows() -> None:
+    from PyQt6.QtCore import Qt
+
+    from vehicle_gui.verification.PropertyListModel import STALE_ROLE, PropertyListModel
+
+    text = "@property p : Bool"
+    before = RunInputs.of(text, ResourceChoices(parameters={"eps": "0.1"}))
+    results = _results(_property("uses_eps", dependencies=["eps"]), _property("other"))
+    results.set_current_inputs(before)
+    results.mark_queued(["uses_eps", "other"], SETTINGS, before)
+    for name in ("uses_eps", "other"):
+        results.handle_event(PropertyFinish(scalar_address(name), verified=True))
+    model = PropertyListModel(results)
+    assert [model.index(row, 0).data(STALE_ROLE) for row in range(2)] == [False, False]
+
+    results.set_current_inputs(RunInputs.of(text, ResourceChoices(parameters={"eps": "0.2"})))
+    uses_eps, other = model.index(0, 0), model.index(1, 0)
+    assert uses_eps.data(STALE_ROLE) and not other.data(STALE_ROLE)
+    assert "the parameter eps has changed" in uses_eps.data(Qt.ItemDataRole.ToolTipRole)
+    assert other.data(Qt.ItemDataRole.ToolTipRole) is None
+
+
+def test_changes_are_named() -> None:
+    changes = [InputChange("specification"), InputChange("network", "f"), InputChange("parameter", "eps")]
+    assert joined(changes) == "the specification, the network f and the parameter eps"
+    assert joined(changes[1:2]) == "the network f"
 
 
 def test_clearing_results_keeps_the_properties() -> None:

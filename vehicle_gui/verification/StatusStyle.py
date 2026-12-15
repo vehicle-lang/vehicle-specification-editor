@@ -34,12 +34,33 @@ _ICON_GLYPH_COLOURS = {
 }
 
 
-def paint_status_icon(painter: QPainter, rect: QRectF, status: Status) -> None:
+STALE_OPACITY = 0.35
+"""How opaque the icon of a result that may be out of date is, inside an outline of its colour."""
+
+
+def paint_status_icon(painter: QPainter, rect: QRectF, status: Status, stale: bool = False) -> None:
     """
     A small round icon: a tinted disc with a glyph for a decided or undecided
     property, a part-blue ring while verifying, a dashed ring while waiting,
-    and a plain ring if not checked.
+    and a plain ring if not checked. A result that may be out of date is
+    drawn faded, inside an outline of its colour, as the editor marks it.
     """
+    if not stale or STATUS_COLOURS[status].glyph is None:
+        _paint_icon(painter, rect, status)
+        return
+    painter.save()
+    painter.setOpacity(painter.opacity() * STALE_OPACITY)
+    _paint_icon(painter, rect, status)
+    painter.restore()
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QPen(QColor(STATUS_COLOURS[status].accent), 1.3))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawEllipse(rect.adjusted(0.65, 0.65, -0.65, -0.65))
+    painter.restore()
+
+
+def _paint_icon(painter: QPainter, rect: QRectF, status: Status) -> None:
     colours = STATUS_COLOURS[status]
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)

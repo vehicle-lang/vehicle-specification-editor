@@ -1,9 +1,10 @@
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Collection, Optional
 
 from vehicle_gui.project.ResourceChoices import ResourceChoices
+from vehicle_gui.verification.InputChange import InputChange
 
 Entries = tuple[tuple[str, str], ...]
 
@@ -31,9 +32,20 @@ class RunInputs:
             parameters=_sorted(dict(choices.parameters)),
         )
 
-    def changes_since(self, earlier: "RunInputs") -> list[str]:
-        """What differs from the earlier inputs, e.g. ["the specification", "the parameters"]."""
-        return [f"the {part}" for part in _PARTS if getattr(self, part) != getattr(earlier, part)]
+    def changes_since(self, earlier: "RunInputs", depends_on: Optional[Collection[str]] = None) -> list[InputChange]:
+        """
+        What differs from the earlier inputs: the specification's text, and
+        each network, dataset and parameter chosen differently, or whose file
+        has changed. Given what a result depends on, by name, only those
+        resources count; a change to the text always does.
+        """
+        changes = [InputChange("specification")] if self.specification != earlier.specification else []
+        for part, kind in _KINDS.items():
+            now, then = dict(getattr(self, part)), dict(getattr(earlier, part))
+            for name in sorted(now.keys() | then.keys()):
+                if now.get(name) != then.get(name) and (depends_on is None or name in depends_on):
+                    changes.append(InputChange(kind, name))
+        return changes
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -50,7 +62,7 @@ class RunInputs:
 
 
 _ENTRY_PARTS = ("networks", "datasets", "parameters")
-_PARTS = ("specification",) + _ENTRY_PARTS
+_KINDS = {"networks": "network", "datasets": "dataset", "parameters": "parameter"}
 
 
 def _files(choices: dict[str, Path]) -> Entries:

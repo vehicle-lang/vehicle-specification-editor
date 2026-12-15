@@ -10,10 +10,11 @@ class Page(Enum):
     """The views of a specification that the sidebar switches between."""
 
     SPEC = "Spec"
+    TRAINING = "Training"
     VERIFY = "Verify"
 
 
-_PAGE_ICONS = {Page.SPEC: "document", Page.VERIFY: "verify"}
+_PAGE_ICONS = {Page.SPEC: "document", Page.VERIFY: "verify", Page.TRAINING: "training"}
 
 
 class Sidebar(QFrame):

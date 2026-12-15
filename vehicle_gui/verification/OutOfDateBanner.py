@@ -1,14 +1,19 @@
+from html import escape
+from typing import Optional
+
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from vehicle_gui.theme.Colors import Colors
 from vehicle_gui.theme.icons import pixmap
+from vehicle_gui.verification.InputChange import InputChange, joined
 
 
 class OutOfDateBanner(QFrame):
     """
-    Says what has changed since the results were found, e.g. the
-    specification, and offers to clear the results.
+    Says what has changed since the open property's results were found, of
+    what they depend on, e.g. "the parameter epsilon", and whether other
+    properties' results may be out of date too; offers to clear the results.
     """
 
     clear_requested = pyqtSignal()
@@ -37,21 +42,33 @@ class OutOfDateBanner(QFrame):
         """Whether a verification could be started now, i.e. none is running; results can't be cleared during one."""
         self._clear.setEnabled(can_verify)
 
-    def show_changes(self, changes: list[str]) -> None:
-        """What has changed, e.g. ["the specification", "the networks"]; hidden if nothing has."""
-        self.setVisible(bool(changes))
-        if not changes:
+    def show_changes(self, name: Optional[str], own: list[InputChange], others: list[str]) -> None:
+        """
+        What has changed of what the named property's results depend on, and
+        which other properties have results that may be out of date; hidden
+        if none have.
+        """
+        self.setVisible(bool(own or others))
+        if own:
+            verb = "has" if len(own) == 1 else "have"
+            heading = f"{_sentence(joined(own))} {verb} changed since {name} was verified."
+            note = "Its results may be out of date."
+            if others:
+                note += f" So may those of {_properties(others)}."
+        elif others:
+            heading = f"The results of {_properties(others)} may be out of date."
+            note = f"{name}'s are up to date." if name else ""
+        else:
             return
-        verb = "has" if changes == ["the specification"] else "have"
         self._text.setText(
-            f"<b>{_sentence(_joined(changes))} {verb} changed since these results were found.</b> "
-            f'<span style="color:{Colors.WARNING_TEXT_SECONDARY}">They may be out of date.</span>'
+            f"<b>{escape(heading)}</b> "
+            f'<span style="color:{Colors.WARNING_TEXT_SECONDARY}">{escape(note)}</span>'
         )
 
 
-def _joined(parts: list[str]) -> str:
-    """E.g. "the specification, the networks and the parameters"."""
-    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+def _properties(names: list[str]) -> str:
+    """E.g. "property2", or "3 other properties" when there are several."""
+    return names[0] if len(names) == 1 else f"{len(names)} other properties"
 
 
 def _sentence(text: str) -> str:

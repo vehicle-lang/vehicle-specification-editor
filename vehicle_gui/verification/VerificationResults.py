@@ -20,6 +20,7 @@ from vehicle_lang.verify import (
 )
 
 from vehicle_gui.project.VerifySettings import VerifySettings
+from vehicle_gui.verification.InputChange import InputChange
 from vehicle_gui.verification.PropertyResult import PropertyResult
 from vehicle_gui.verification.QueryRun import QueryRun
 from vehicle_gui.verification.RunInputs import RunInputs
@@ -44,9 +45,10 @@ class VerificationResults(QObject):
     verified if their number isn't known beforehand.
 
     Kept across runs, so that verifying one property leaves the others'
-    results. Each result remembers the inputs it was found with, so that
-    results found with other inputs than the current ones are known to be
-    possibly out of date. Changes are announced at most about ten times a second, so
+    results. Each result remembers the inputs it was found with, so that a
+    result is known to be possibly out of date when the specification's text,
+    or a network, dataset or parameter its property depends on, has changed
+    since. Changes are announced at most about ten times a second, so
     that a group of hundreds of sub-properties doesn't flood the views.
     """
 
@@ -192,19 +194,41 @@ class VerificationResults(QObject):
         self._current_inputs = inputs
         self._schedule()
 
-    def changes(self) -> list[str]:
+    def changes(self, name: Optional[str] = None) -> list[InputChange]:
         """
-        What has changed since results were found, e.g. ["the specification"];
-        empty if every result was found with the current inputs.
+        What has changed since the named property's results were found, of
+        what they depend on; or, without a name, since any result was. Empty
+        if they are all up to date.
         """
-        current = self._current_inputs
-        changes: dict[str, None] = {}  # In order, without repeats.
-        if current is None:
-            return []
-        for result in self._results.values():
-            if result.status is not Status.NOT_CHECKED and result.inputs is not None and result.inputs != current:
-                changes.update(dict.fromkeys(current.changes_since(result.inputs)))
+        names = [name] if name is not None else [summary.name for summary in self._properties]
+        changes: dict[InputChange, None] = {}  # In order, without repeats.
+        for each in names:
+            for address in self._addresses(each):
+                changes.update(dict.fromkeys(self._changes_since(address)))
         return list(changes)
+
+    def changes_at(self, address: PropertyAddress) -> list[InputChange]:
+        """What has changed since the result at the address was found, of what it depends on; a group's, of any of its sub-properties."""
+        if self.is_group_address(address):
+            return self.changes(address.propertyName)
+        return self._changes_since(address)
+
+    def out_of_date(self) -> list[str]:
+        """The properties with results that may be out of date, in declaration order."""
+        return [summary.name for summary in self._properties if self.changes(summary.name)]
+
+    def _addresses(self, name: str) -> list[PropertyAddress]:
+        """The addresses that have results of their own: a group's sub-properties, or the property itself."""
+        return self.sub_properties(name) if self.is_group(name) else [scalar_address(name)]
+
+    def _changes_since(self, address: PropertyAddress) -> list[InputChange]:
+        current = self._current_inputs
+        result = self._results.get(address)
+        if current is None or result is None or result.inputs is None or result.status is Status.NOT_CHECKED:
+            return []
+        summary = self.summary(address.propertyName)
+        depends_on = summary.dependencies if summary is not None else None
+        return current.changes_since(result.inputs, depends_on)
 
     @property
     def running(self) -> bool:

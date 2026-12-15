@@ -5,15 +5,15 @@ from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, Q
 from vehicle_gui.theme.Colors import Colors
 from vehicle_gui.theme.icons import pixmap
 from vehicle_gui.theme.stylesheet import mono_font
-from vehicle_gui.verification.PropertyListModel import DETAIL_ROLE, IS_GROUP_ROLE, STATUS_ROLE
+from vehicle_gui.verification.PropertyListModel import DETAIL_ROLE, IS_GROUP_ROLE, STALE_ROLE, STATUS_ROLE
 from vehicle_gui.verification.Status import Status
 from vehicle_gui.verification.StatusStyle import paint_status_icon
 
 
 class PropertyRowDelegate(QStyledItemDelegate):
     """
-    Draws a row of the property list: a chevron for a group, the status icon,
-    the name in monospace, and the time taken (or a group's counts) on the
+    Draws a row of the property list: a chevron for a group, the status icon
+    (faded if the result may be out of date), the name in monospace, and the time taken (or a group's counts) on the
     right. Clicking a group's chevron opens or closes it.
     """
 
@@ -55,7 +55,8 @@ class PropertyRowDelegate(QStyledItemDelegate):
             chevron = self._chevrons[self._view.isExpanded(index)]
             painter.drawPixmap(QPointF(x, middle - self.CHEVRON / 2), chevron)
             x += self.CHEVRON + 6
-        paint_status_icon(painter, QRectF(x, middle - self.ICON / 2, self.ICON, self.ICON), index.data(STATUS_ROLE))
+        icon = QRectF(x, middle - self.ICON / 2, self.ICON, self.ICON)
+        paint_status_icon(painter, icon, index.data(STATUS_ROLE), stale=bool(index.data(STALE_ROLE)))
         x += self.ICON + self.GAP
 
         detail = index.data(DETAIL_ROLE) or ""

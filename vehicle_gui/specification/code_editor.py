@@ -194,7 +194,7 @@ class CodeEditor(QPlainTextEdit):
                     painter.setBrush(ERROR_COLOUR)
                     painter.drawEllipse(mark)
                 elif line in markers:
-                    paint_marker(painter, mark, markers[line].shape, markers[line].colour)
+                    paint_marker(painter, mark, markers[line].shape, markers[line].colour, markers[line].stale)
                 painter.setPen(QColor(Colors.UNDECIDED))
                 painter.drawText(
                     0, int(top), self._gutter.width() - _Gutter.PADDING, line_height,

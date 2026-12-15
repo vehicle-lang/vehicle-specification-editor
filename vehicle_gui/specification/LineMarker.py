@@ -22,12 +22,27 @@ class LineMarker:
     colour: str
     kind: str  # What it means, in the editor's key to its markers, e.g. "holds".
     tooltip: str
+    stale: bool = False  # Whether what it shows may be out of date, e.g. a result found before an edit.
 
 
-def paint_marker(painter: QPainter, rect: QRectF, shape: MarkerShape, colour: str) -> None:
+STALE_FILL_ALPHA = 0.3
+"""How opaque a stale marker's fill is: faded, inside an outline of the full colour."""
+
+
+def paint_marker(painter: QPainter, rect: QRectF, shape: MarkerShape, colour: str, stale: bool = False) -> None:
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    if shape is MarkerShape.RING:
+    if stale and shape is not MarkerShape.RING:
+        fill = QColor(colour)
+        fill.setAlphaF(STALE_FILL_ALPHA)
+        painter.setPen(QPen(QColor(colour), 1.2))
+        painter.setBrush(fill)
+        inner = rect.adjusted(0.6, 0.6, -0.6, -0.6)
+        if shape is MarkerShape.SQUARE:
+            painter.drawRoundedRect(inner, 2, 2)
+        else:
+            painter.drawEllipse(inner)
+    elif shape is MarkerShape.RING:
         painter.setPen(QPen(QColor(colour), 1.6))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawEllipse(rect.adjusted(0.8, 0.8, -0.8, -0.8))

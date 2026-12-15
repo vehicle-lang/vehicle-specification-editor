@@ -15,6 +15,7 @@ from vehicle_gui.verification.PropertyResult import PropertyResult
 from vehicle_gui.verification.QueryRun import QueryRun
 from vehicle_gui.verification.result_codec import result_from_json, result_to_json
 from vehicle_gui.verification.ResultsStore import ResultsStore, last_counts
+from vehicle_gui.verification.InputChange import InputChange
 from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status
 from vehicle_gui.verification.VerificationResults import VerificationResults, scalar_address
@@ -31,7 +32,7 @@ def app():
 
 
 def _property(name: str, dimensions: list[int] | None = []) -> PropertySummary:
-    return PropertySummary(provenance=Provenance(1, 1, 1, 2), name=name, typeText="Bool", dimensions=dimensions)
+    return PropertySummary(provenance=Provenance(1, 1, 1, 2), name=name, typeText="Bool", dimensions=dimensions, dependencies=[])
 
 
 def _failing() -> PropertyResult:
@@ -143,7 +144,8 @@ def test_replacing_a_chosen_file_changes_the_inputs(tmp_path: Path) -> None:
     choices = ResourceChoices(networks={"n": network})
     before = RunInputs.of("text", choices)
     network.write_bytes(b"22")
-    assert RunInputs.of("text", choices).changes_since(before) == ["the networks"]
+    assert RunInputs.of("text", choices).changes_since(before) == [InputChange("network", "n")]
+    assert RunInputs.of("text", choices).changes_since(before, depends_on=["other"]) == []
     assert RunInputs.from_json(before.to_json()) == before
 
 

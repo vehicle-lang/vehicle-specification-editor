@@ -13,16 +13,22 @@ class ParameterField(QLineEdit):
     """
     Enters a parameter's value, which is taken when editing finishes. Vehicle
     reads it, and if it isn't a value of the parameter's type, the field is
-    marked and says why. A required parameter, one that can't be inferred,
-    is marked while empty.
+    marked and says why. A required parameter is marked while empty; an
+    optional one says what leaving it empty means.
     """
 
     value_changed = pyqtSignal(object)  # The new value, or None if cleared.
 
-    def __init__(self, type_text: str, required: bool, parent: QWidget | None = None):
+    def __init__(
+        self,
+        type_text: str,
+        required: bool,
+        if_empty: str = "Inferred from the datasets if left empty",
+        parent: QWidget | None = None,
+    ):
         super().__init__(parent)
         self._required = required
-        self.setPlaceholderText(f"A value of type {type_text}" if required else "Inferred from the datasets if left empty")
+        self.setPlaceholderText(f"A value of type {type_text}" if required else if_empty)
         self.editingFinished.connect(self._take_value)
         self.textChanged.connect(self._show_missing)
         self._show_missing()

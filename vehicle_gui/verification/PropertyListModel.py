@@ -3,6 +3,7 @@ from typing import Any, Optional
 from PyQt6.QtCore import QAbstractItemModel, QModelIndex, QObject, Qt
 from vehicle_lang.verify import PropertyAddress
 
+from vehicle_gui.verification.InputChange import joined
 from vehicle_gui.verification.Status import Status
 from vehicle_gui.verification.StatusStyle import format_duration
 from vehicle_gui.verification.VerificationResults import VerificationResults, display_name, scalar_address
@@ -12,6 +13,7 @@ ADDRESS_ROLE = Qt.ItemDataRole.UserRole + 1
 STATUS_ROLE = Qt.ItemDataRole.UserRole + 2
 DETAIL_ROLE = Qt.ItemDataRole.UserRole + 3  # The time taken, or a group's counts.
 IS_GROUP_ROLE = Qt.ItemDataRole.UserRole + 4
+STALE_ROLE = Qt.ItemDataRole.UserRole + 5  # Whether the result may be out of date.
 
 # A top-level row's internal id; a sub-property's is its group's row plus one.
 _TOP_LEVEL = 0
@@ -89,7 +91,18 @@ class PropertyListModel(QAbstractItemModel):
             return is_group
         if role == DETAIL_ROLE:
             return self._group_detail(address.propertyName) if is_group else self._time(address)
+        if role == STALE_ROLE:
+            return bool(self._results.changes_at(address))
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return self._stale_tooltip(address)
         return None
+
+    def _stale_tooltip(self, address: PropertyAddress) -> Optional[str]:
+        changes = self._results.changes_at(address)
+        if not changes:
+            return None
+        verb = "has" if len(changes) == 1 else "have"
+        return f"May be out of date: {joined(changes)} {verb} changed since it was verified."
 
     def _time(self, address: PropertyAddress) -> str:
         result = self._results.result(address)

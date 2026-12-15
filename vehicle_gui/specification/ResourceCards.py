@@ -7,18 +7,16 @@ from the user. Each card is built for the declarations of one type-check, and
 from pathlib import Path
 from typing import Callable, Optional
 
-from PyQt6.QtWidgets import QVBoxLayout, QWidget
 from vehicle_lang.error import VehicleUserError
 from vehicle_lang.list import DatasetSummary, NetworkSummary, ParameterSummary, TypeSummary
 
 from vehicle_gui.components.Card import Card
-from vehicle_gui.components.DeclarationHeading import DeclarationHeading
+from vehicle_gui.components.declaration_field import DECLARATION_SPACING, declaration_field
 from vehicle_gui.specification import resource_help
 from vehicle_gui.specification.FileField import FileField
 from vehicle_gui.specification.ParameterField import ParameterField
 from vehicle_gui.specification.RendererField import RendererField
 from vehicle_gui.specification.SpecResources import SpecResources
-from vehicle_gui.theme.stylesheet import CODE_FONT_SIZE
 
 Problems = Callable[[str], tuple[VehicleUserError, ...]]
 """What Vehicle found wrong with what was chosen for a declaration, by name."""
@@ -39,7 +37,7 @@ class FilesCard(Card):
         problems: Problems,
     ):
         super().__init__(title, help_text=help_text)
-        self.body.setSpacing(_DECLARATION_SPACING)
+        self.body.setSpacing(DECLARATION_SPACING)
         self._chosen = chosen
         self._problems = problems
         self._fields: dict[str, FileField] = {}
@@ -47,7 +45,7 @@ class FilesCard(Card):
             field = FileField(f"Choose a file for {declaration.name}", file_filter, folder)
             field.file_chosen.connect(lambda path, name=declaration.name: choose(name, path))
             field.cleared.connect(lambda name=declaration.name: choose(name, None))
-            self.body.addLayout(_declaration(declaration.name, declaration.typeText, field))
+            self.body.addLayout(declaration_field(declaration.name, declaration.typeText, field))
             self._fields[declaration.name] = field
 
     def refresh(self) -> None:
@@ -59,14 +57,14 @@ class FilesCard(Card):
 class ParametersCard(Card):
     def __init__(self, resources: SpecResources, parameters: list[ParameterSummary], problems: Problems):
         super().__init__("Parameters", help_text=resource_help.PARAMETERS)
-        self.body.setSpacing(_DECLARATION_SPACING)
+        self.body.setSpacing(DECLARATION_SPACING)
         self._resources = resources
         self._problems = problems
         self._fields: dict[str, ParameterField] = {}
         for parameter in parameters:
             field = ParameterField(parameter.typeText, required=not parameter.inferable)
             field.value_changed.connect(lambda value, name=parameter.name: resources.set_parameter(name, value))
-            self.body.addLayout(_declaration(parameter.name, parameter.typeText, field))
+            self.body.addLayout(declaration_field(parameter.name, parameter.typeText, field))
             self._fields[parameter.name] = field
 
     def refresh(self) -> None:
@@ -81,28 +79,15 @@ class RenderersCard(Card):
 
     def __init__(self, resources: SpecResources, types: list[TypeSummary]):
         super().__init__("Renderers", hint="How values are drawn in results", help_text=resource_help.RENDERERS)
-        self.body.setSpacing(_DECLARATION_SPACING)
+        self.body.setSpacing(DECLARATION_SPACING)
         self._resources = resources
         self._fields: dict[str, tuple[TypeSummary, RendererField]] = {}
         for type_ in types:
             field = RendererField(resources.renderer_options(type_.typeText))
             field.renderer_chosen.connect(lambda text, name=type_.name: resources.set_renderer(name, text))
-            self.body.addLayout(_declaration(type_.name, type_.typeText, field))
+            self.body.addLayout(declaration_field(type_.name, type_.typeText, field))
             self._fields[type_.name] = (type_, field)
 
     def refresh(self) -> None:
         for name, (type_, field) in self._fields.items():
             field.set_current(self._resources.renderer(name, type_.typeText))
-
-
-# The space between one declaration and the next.
-_DECLARATION_SPACING = 14
-
-
-def _declaration(name: str, type_text: str, field: QWidget) -> QVBoxLayout:
-    """A declaration's heading, with the field for it underneath."""
-    column = QVBoxLayout()
-    column.setSpacing(8)
-    column.addWidget(DeclarationHeading(name, type_text, spread=True, font_size=CODE_FONT_SIZE))
-    column.addWidget(field)
-    return column
