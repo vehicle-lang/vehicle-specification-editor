@@ -3,7 +3,7 @@ import signal
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import QLoggingCategory, QTimer
 
 from vehicle_gui.desktop_entry import register_at_startup
 from vehicle_gui.diagnostics import StallWatchdog
@@ -40,7 +40,20 @@ def _autoload(window: MainWindow) -> None:
         report_exception(*sys.exc_info(), title="Autoload Error", parent=window)
 
 
+# Qt's warnings that say nothing about this app, only about the desktop it runs on:
+# - qt.qpa.services: the desktop portal already knows the app (it registers once per connection).
+# - qt.qpa.wayland.textinput: the compositor reports focus leaving a surface that is already gone.
+# Rules in QT_LOGGING_RULES take precedence, e.g. QT_LOGGING_RULES="qt.qpa.*=true" to see them again.
+_QUIET_QT_CATEGORIES = ("qt.qpa.services", "qt.qpa.wayland.textinput")
+
+
+def _quiet_qt_warnings() -> None:
+    rules = [f"{category}.{level}=false" for category in _QUIET_QT_CATEGORIES for level in ("info", "warning")]
+    QLoggingCategory.setFilterRules("\n".join(rules))
+
+
 def main():
+    _quiet_qt_warnings()
     app = SafeApplication(sys.argv)
     apply_theme(app)
     app.setApplicationName("Vehicle")
