@@ -13,7 +13,7 @@ can't compile the specification or a value isn't one Vehicle can take.
 import sys
 from pathlib import Path
 
-from vehicle_lang.error import VehicleError
+from vehicle_lang import VehicleError
 
 from vehicle_gui.training.loss_source import loss_source
 

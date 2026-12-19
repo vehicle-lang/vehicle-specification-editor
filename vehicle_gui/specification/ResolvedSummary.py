@@ -2,8 +2,8 @@ from pathlib import Path
 from typing import Optional
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
-from vehicle_lang.error import VehicleError, VehicleUserError
-from vehicle_lang.list import PropertySummary, SpecificationSummary, list_entities
+from vehicle_lang import VehicleError, VehicleUserError
+from vehicle_lang.common.compiler.list import PropertySummary, SpecificationSummary, list_entities
 
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
 from vehicle_gui.specification.SpecResources import SpecResources
@@ -106,7 +106,7 @@ class ResolvedSummary(QObject):
         if summary is None or path is None or not (networks or datasets or parameters):
             return summary
         try:
-            return list_entities(path, dict(networks), dict(datasets), dict(parameters))
+            return list_entities(path, networks=dict(networks), datasets=dict(datasets), parameters=dict(parameters))
         except VehicleError:
             # E.g. the file has changed since it was saved; verifying will say what is wrong.
             return summary

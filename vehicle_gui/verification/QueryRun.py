@@ -2,7 +2,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
-from vehicle_lang.verify import QueryFailure, QueryVariableAssignment
+from vehicle_lang.verification import QueryFailure, QueryVariableAssignment
 
 
 @dataclass

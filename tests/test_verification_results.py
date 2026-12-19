@@ -2,9 +2,10 @@ import os
 from pathlib import Path
 
 import pytest
-from vehicle_lang._ast._nodes import Provenance
-from vehicle_lang.list import PropertySummary
-from vehicle_lang.verify import (
+from vehicle_lang.common.compiler._haskell.provenance import Provenance
+from vehicle_lang.common.compiler.list import PropertySummary
+from vehicle_lang.verification import (
+    Falsified,
     MultiPropertyStart,
     PropertyAddress,
     PropertyFinish,
@@ -15,6 +16,7 @@ from vehicle_lang.verify import (
     QuerySkipped,
     QueryStart,
     SolverTimedOut,
+    Verified,
 )
 
 from vehicle_gui.project.ResourceChoices import ResourceChoices
@@ -65,7 +67,7 @@ def test_times_and_progress_come_from_vehicles_events() -> None:
     results.handle_event(QuerySkipped(QueryAddress(2, p), timestamp=102.0))
     results.handle_event(QuerySkipped(QueryAddress(3, p), timestamp=102.0))
     assert result.queries_done() == 3
-    results.handle_event(PropertyFinish(p, verified=True, timestamp=102.5))
+    results.handle_event(PropertyFinish(p, result=Verified(()), timestamp=102.5))
     assert result.queries[1].duration == 1.5
     assert result.duration == 2.5
 
@@ -78,9 +80,9 @@ def test_a_run_takes_properties_from_waiting_to_decided() -> None:
 
     results.handle_event(PropertyStart(p1, 1))
     assert results.status(p1) is Status.VERIFYING
-    results.handle_event(PropertyFinish(p1, verified=True))
+    results.handle_event(PropertyFinish(p1, result=Verified(())))
     results.handle_event(PropertyStart(p2, 1))
-    results.handle_event(PropertyFinish(p2, verified=False))
+    results.handle_event(PropertyFinish(p2, result=Falsified(())))
 
     assert results.status(p1) is Status.HOLDS
     assert results.status(p2) is Status.FAILS
@@ -96,7 +98,7 @@ def test_a_timeout_leaves_the_property_undecided() -> None:
     results.mark_queued(["p"], SETTINGS, INPUTS)
     results.handle_event(PropertyStart(address, 1))
     results.handle_event(QueryError(QueryAddress(1, address), SolverTimedOut(command=("marabou",))))
-    results.handle_event(PropertyFinish(address, verified=True))
+    results.handle_event(PropertyFinish(address, result=Verified(())))
     assert results.status(address) is Status.UNDECIDED
     assert isinstance(results.result(address).failure, SolverTimedOut)
 
@@ -111,7 +113,7 @@ def test_sub_properties_are_found_as_they_are_verified() -> None:
     for index, verified in [(1, False), (0, True)]:
         address = PropertyAddress("robust", (index,))
         results.handle_event(PropertyStart(address, 1))
-        results.handle_event(PropertyFinish(address, verified=verified))
+        results.handle_event(PropertyFinish(address, result=Verified(()) if verified else Falsified(())))
 
     assert [display_name(a) for a in results.sub_properties("robust")] == ["robust[0]", "robust[1]"]
     assert results.group_status("robust") is Status.FAILS
@@ -129,7 +131,7 @@ def test_stopping_a_run_unmarks_what_it_did_not_reach() -> None:
     results = _results(_property("p1"), _property("p2"))
     results.mark_queued(["p1", "p2"], SETTINGS, INPUTS)
     results.handle_event(PropertyStart(scalar_address("p1"), 1))
-    results.handle_event(PropertyFinish(scalar_address("p1"), verified=True))
+    results.handle_event(PropertyFinish(scalar_address("p1"), result=Verified(())))
     results.stop()
     assert results.counts() == {Status.HOLDS: 1, Status.NOT_CHECKED: 1}
 
@@ -137,7 +139,7 @@ def test_stopping_a_run_unmarks_what_it_did_not_reach() -> None:
 def test_results_are_kept_for_one_property_when_another_is_verified() -> None:
     results = _results(_property("p1"), _property("p2"))
     results.mark_queued(["p1"], SETTINGS, INPUTS)
-    results.handle_event(PropertyFinish(scalar_address("p1"), verified=False))
+    results.handle_event(PropertyFinish(scalar_address("p1"), result=Falsified(())))
     results.mark_queued(["p2"], SETTINGS, INPUTS)
     assert results.status(scalar_address("p1")) is Status.FAILS
 
@@ -146,7 +148,7 @@ def test_results_become_out_of_date_when_what_they_were_found_with_changes() -> 
     results = _results(_property("p1", dependencies=["eps"]), _property("p2"))
     results.set_current_inputs(INPUTS)
     results.mark_queued(["p1"], SETTINGS, INPUTS)
-    results.handle_event(PropertyFinish(scalar_address("p1"), verified=True))
+    results.handle_event(PropertyFinish(scalar_address("p1"), result=Verified(())))
     assert results.changes() == []
 
     edited = RunInputs.of("@property p : Bool -- edited", ResourceChoices(parameters={"eps": "0.1"}))
@@ -160,7 +162,7 @@ def test_results_become_out_of_date_when_what_they_were_found_with_changes() -> 
 
     results.set_current_inputs(edited)
     results.mark_queued(["p1"], SETTINGS, edited)
-    results.handle_event(PropertyFinish(scalar_address("p1"), verified=True))
+    results.handle_event(PropertyFinish(scalar_address("p1"), result=Verified(())))
     assert results.changes() == []
 
 
@@ -176,7 +178,7 @@ def test_only_results_that_depend_on_a_changed_resource_become_out_of_date() -> 
     results.mark_queued(["uses_eps", "uses_n", "uses_nothing"], SETTINGS, RunInputs.of(text, before))
     for address in (scalar_address("uses_eps"), PropertyAddress("uses_n", (0,)), PropertyAddress("uses_n", (1,)),
                     scalar_address("uses_nothing")):
-        results.handle_event(PropertyFinish(address, verified=True))
+        results.handle_event(PropertyFinish(address, result=Verified(())))
 
     results.set_current_inputs(RunInputs.of(text, ResourceChoices(parameters={"eps": "0.2", "n": "3"})))
     assert results.out_of_date() == ["uses_eps"]
@@ -203,7 +205,7 @@ def test_the_property_list_marks_out_of_date_rows() -> None:
     results.set_current_inputs(before)
     results.mark_queued(["uses_eps", "other"], SETTINGS, before)
     for name in ("uses_eps", "other"):
-        results.handle_event(PropertyFinish(scalar_address(name), verified=True))
+        results.handle_event(PropertyFinish(scalar_address(name), result=Verified(())))
     model = PropertyListModel(results)
     assert [model.index(row, 0).data(STALE_ROLE) for row in range(2)] == [False, False]
 
@@ -223,7 +225,7 @@ def test_changes_are_named() -> None:
 def test_clearing_results_keeps_the_properties() -> None:
     results = _results(_property("p1"), _property("robust", dimensions=[2]))
     results.mark_queued(["p1", "robust"], SETTINGS, INPUTS)
-    results.handle_event(PropertyFinish(scalar_address("p1"), verified=False))
+    results.handle_event(PropertyFinish(scalar_address("p1"), result=Falsified(())))
     results.reset()
     assert results.counts() == {Status.NOT_CHECKED: 3}
     assert len(results.sub_properties("robust")) == 2

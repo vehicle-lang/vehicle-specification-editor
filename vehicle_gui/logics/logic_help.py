@@ -1,6 +1,6 @@
 """What each differentiable logic built in to Vehicle is, in a sentence, for the logic selector."""
 
-from vehicle_lang.list import LogicSummary
+from vehicle_lang.common.compiler.list import LogicSummary
 
 _BUILTIN = {
     "VehicleLoss": "Vehicle's own logic.",

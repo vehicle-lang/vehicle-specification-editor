@@ -1,7 +1,7 @@
 from collections import defaultdict
 
 from PyQt6.QtGui import QColor, QSyntaxHighlighter, QTextBlockUserData, QTextCharFormat, QTextDocument
-from vehicle_lang.error import VehicleUserError
+from vehicle_lang import VehicleUserError
 
 from vehicle_gui.language_server.tokens import SemanticToken
 from vehicle_gui.theme.Colors import Colors

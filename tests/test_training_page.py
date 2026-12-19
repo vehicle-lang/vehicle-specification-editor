@@ -4,7 +4,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
-import vehicle_lang as vcl
+import vehicle_lang.common.compiler.list as vcl
 
 from vehicle_gui.project.LogicChoice import LogicChoice
 from vehicle_gui.training.LossCache import LossCache, LossResult

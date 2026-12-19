@@ -3,7 +3,7 @@
 import re
 from fractions import Fraction
 
-from vehicle_lang.verify import QueryVariableAssignment
+from vehicle_lang.verification import QueryVariableAssignment
 
 INPUTS = "Network inputs"
 OUTPUTS = "Network outputs"

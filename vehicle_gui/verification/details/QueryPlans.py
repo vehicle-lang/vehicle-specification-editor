@@ -1,9 +1,8 @@
 from pathlib import Path
 from typing import Optional
 
-from vehicle_lang.verify import PropertyAddress, QueryAddress, VerificationCacheError
-from vehicle_lang.verify._address import property_plan_path, query_path
-from vehicle_lang.verify._plan import read_property_plan_file
+from vehicle_lang.common._cache import property_plan_path, query_path, read_property_plan_file
+from vehicle_lang.verification import PropertyAddress, QueryAddress, VerificationCacheError
 
 from vehicle_gui.verification.details.plan_tree import PlanNode, plan_tree
 

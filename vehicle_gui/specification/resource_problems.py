@@ -1,4 +1,4 @@
-from vehicle_lang.error import VehicleUserError
+from vehicle_lang import VehicleUserError
 
 
 def problems_text(problems: tuple[VehicleUserError, ...]) -> str:

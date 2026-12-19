@@ -3,7 +3,7 @@ from typing import Optional, Protocol
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QTextDocument
 from PyQt6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
-from vehicle_lang.list import SpecificationSummary
+from vehicle_lang.common.compiler.list import SpecificationSummary
 
 from vehicle_gui.specification import resource_help
 from vehicle_gui.specification.ReadinessCard import ReadinessCard, readiness_checks

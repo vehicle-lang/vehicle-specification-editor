@@ -2,7 +2,7 @@ from collections import Counter
 from importlib.metadata import PackageNotFoundError, version
 
 from PyQt6.QtWidgets import QLabel, QStatusBar, QWidget
-from vehicle_lang import VERSION as VEHICLE_VERSION
+from vehicle_lang import __version__ as VEHICLE_VERSION
 
 from vehicle_gui.verification.Status import Status
 

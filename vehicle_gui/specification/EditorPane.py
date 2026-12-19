@@ -3,7 +3,7 @@ from typing import Optional
 from PyQt6.QtCore import QRectF, QSize
 from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
-from vehicle_lang.list import SpecificationSummary
+from vehicle_lang.common.compiler.list import SpecificationSummary
 
 from vehicle_gui.specification.code_editor import CodeEditor
 from vehicle_gui.specification.LineMarker import LineMarker, MarkerShape, paint_marker

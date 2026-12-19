@@ -4,7 +4,7 @@ from typing import Optional
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QShowEvent
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
-from vehicle_lang.list import SpecificationSummary
+from vehicle_lang.common.compiler.list import SpecificationSummary
 
 from vehicle_gui.components.Card import Card
 from vehicle_gui.components.SideSplitter import SideSplitter

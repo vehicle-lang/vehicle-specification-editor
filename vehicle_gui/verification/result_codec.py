@@ -7,23 +7,23 @@ import dataclasses
 from fractions import Fraction
 from typing import Any, Optional
 
-from vehicle_lang._ast.common import DenseTensor
-from vehicle_lang.verify import (
+from vehicle_lang.common.compiler._haskell.data import DenseTensor
+from vehicle_lang.verification import (
     PropertyAddress,
     QueryFailure,
     SolverAssignmentInvalid,
     SolverFailed,
     SolverReturnedUnknown,
     SolverTimedOut,
-    Witness,
     WitnessValue,
-    WitnessVariable,
+    QuantifiedVariableAssignment,
 )
 
 from vehicle_gui.verification.PropertyResult import PropertyResult
 from vehicle_gui.verification.QueryRun import QueryRun
 from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status
+from vehicle_gui.verification.witness import Witness
 
 _FAILURES = {cls.__name__: cls for cls in (SolverFailed, SolverTimedOut, SolverReturnedUnknown, SolverAssignmentInvalid)}
 
@@ -72,7 +72,7 @@ def _witness_to_json(witness: Optional[Witness]) -> Optional[dict[str, Any]]:
     if witness is None:
         return None
     return {
-        name: {"type": variable.typeName, "value": _value_to_json(variable.value)} for name, variable in witness.items()
+        name: {"type": variable.type_name, "value": _value_to_json(variable.value)} for name, variable in witness.items()
     }
 
 
@@ -82,12 +82,12 @@ def _witness_from_json(data: Optional[dict[str, Any]]) -> Optional[Witness]:
     return {name: _variable_from_json(variable) for name, variable in data.items()}
 
 
-def _variable_from_json(data: dict[str, Any]) -> WitnessVariable:
+def _variable_from_json(data: dict[str, Any]) -> QuantifiedVariableAssignment:
     if "type" in data:
-        return WitnessVariable(str(data["type"]), _value_from_json(data["value"]))
+        return QuantifiedVariableAssignment(str(data["type"]), _value_from_json(data["value"]))
     # Saved by an earlier version, without the type: the type of its shape will do.
     value = _value_from_json(data)
-    return WitnessVariable(_type_of_shape(value), value)
+    return QuantifiedVariableAssignment(_type_of_shape(value), value)
 
 
 def _type_of_shape(value: WitnessValue) -> str:

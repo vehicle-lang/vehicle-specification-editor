@@ -1,6 +1,6 @@
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QStackedWidget, QWidget
-from vehicle_lang.verify import PropertyAddress
+from vehicle_lang.verification import PropertyAddress
 
 from vehicle_gui.verification.result.FailsCard import FailsCard
 from vehicle_gui.verification.result.GroupCard import GroupCard

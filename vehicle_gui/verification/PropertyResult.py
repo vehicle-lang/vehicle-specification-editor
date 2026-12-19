@@ -2,11 +2,12 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
-from vehicle_lang.verify import QueryFailure, Witness
+from vehicle_lang.verification import QueryFailure
 
 from vehicle_gui.verification.QueryRun import QueryRun
 from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status
+from vehicle_gui.verification.witness import Witness
 
 
 @dataclass

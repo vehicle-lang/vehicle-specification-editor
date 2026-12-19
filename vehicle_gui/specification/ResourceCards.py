@@ -7,8 +7,8 @@ from the user. Each card is built for the declarations of one type-check, and
 from pathlib import Path
 from typing import Callable, Optional
 
-from vehicle_lang.error import VehicleUserError
-from vehicle_lang.list import DatasetSummary, NetworkSummary, ParameterSummary, TypeSummary
+from vehicle_lang import VehicleUserError
+from vehicle_lang.common.compiler.list import DatasetSummary, NetworkSummary, ParameterSummary, TypeSummary
 
 from vehicle_gui.components.Card import Card
 from vehicle_gui.components.declaration_field import DECLARATION_SPACING, declaration_field

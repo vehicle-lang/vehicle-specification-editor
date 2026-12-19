@@ -1,6 +1,6 @@
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QStackedWidget, QWidget
-from vehicle_lang.error import VehicleUserError
+from vehicle_lang import VehicleUserError
 
 from vehicle_gui.components.SideSplitter import SideSplitter
 from vehicle_gui.specification.code_editor import CodeEditor

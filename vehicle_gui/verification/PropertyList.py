@@ -2,7 +2,7 @@ from typing import Optional
 
 from PyQt6.QtCore import QItemSelectionModel, QModelIndex, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QAbstractItemView, QFrame, QHBoxLayout, QLabel, QTreeView, QVBoxLayout, QWidget
-from vehicle_lang.verify import PropertyAddress
+from vehicle_lang.verification import PropertyAddress
 
 from vehicle_gui.verification.FilterTiles import FilterTiles
 from vehicle_gui.verification.PropertyFilter import Filter, PropertyFilter

@@ -211,8 +211,6 @@ Changes to Vehicle that would let the GUI do more, and stop it re-implementing o
 
 - [ ] **Structured types for type synonyms.** Networks, datasets and parameters now have structured types, but `TypeSummary` still gives a type only as `typeText`. Renderers decide whether they can draw a type, such as `Image`, by matching that text with regular expressions (`renderers/type_shapes.py`). Please also give `TypeSummary`'s type in structured form: the base type, the element type and the dimensions.
 
-- [x] **List the dependencies of properties on parameters**. This will allow the UI to detect more precisely when a property's result has been invalidated by a parameter change. Done: `PropertySummary.dependencies` lists the networks, datasets and parameters each property depends on, and a result now goes out of date only when one of those, or the text, changes (`RunInputs.changes_since`).
-
 - [ ] **List the declarations each property depends on, with a digest of each.** Any edit to the specification's text, even a comment or another property, marks every result as possibly out of date, because the GUI can only compare the whole text. Please give, for each property, the declarations it depends on (directly or not) and a digest of each one's normalised definition, so that a tool can tell whether an edit could change a property's result.
 
 #### Loss functions

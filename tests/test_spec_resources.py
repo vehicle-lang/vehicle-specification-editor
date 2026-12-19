@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from vehicle_lang.list import SpecificationSummary, list_entities
+from vehicle_lang.common.compiler.list import SpecificationSummary, list_entities
 
 from vehicle_gui.project.SpecProject import SpecProject
 from vehicle_gui.specification.ResolvedSummary import ResolvedSummary

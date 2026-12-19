@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import Optional
 
-from vehicle_lang.verify import SolverTimedOut
+from vehicle_lang.verification import SolverTimedOut
 
 from vehicle_gui.verification.PropertyResult import PropertyResult
 from vehicle_gui.verification.QueryRun import QueryRun

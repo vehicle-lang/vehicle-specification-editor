@@ -3,9 +3,9 @@ from typing import Optional
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-import vehicle_lang as vcl
-from vehicle_lang.error import VehicleInternalError, VehicleUserError
-from vehicle_lang.list import SpecificationSummary
+import vehicle_lang.common.compiler.list as vcl
+from vehicle_lang import VehicleInternalError, VehicleUserError
+from vehicle_lang.common.compiler.list import SpecificationSummary
 
 from vehicle_gui.project.SpecProject import SpecProject
 

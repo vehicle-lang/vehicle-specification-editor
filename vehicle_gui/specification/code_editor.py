@@ -3,7 +3,7 @@ from typing import Hashable, Optional
 from PyQt6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QHelpEvent, QMouseEvent, QPainter, QPaintEvent, QTextCursor, QTextFormat
 from PyQt6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
-from vehicle_lang.error import VehicleUserError
+from vehicle_lang import VehicleUserError
 
 from vehicle_gui.language_server.tokens import SemanticToken
 from vehicle_gui.specification.LineMarker import LineMarker, paint_marker

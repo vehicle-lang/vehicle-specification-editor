@@ -4,16 +4,15 @@ from pathlib import Path
 from typing import Mapping
 
 import black
-from vehicle_lang.loss import load_ast
-from vehicle_lang.loss._python import PythonTranslation
-from vehicle_lang.typing import CustomDifferentiableLogic, LossMode
+from vehicle_lang.backend.abstract import PythonTranslation, load_ast
+from vehicle_lang.common.compiler.typing import CustomDifferentiableLogic, LossMode
 
 from vehicle_gui.project.ResourceChoices import ParameterValue
 
 
 def loss_source(path: Path, logic: str, values: Mapping[str, ParameterValue]) -> str:
     """
-    The Python that `vehicle_lang.loss` generates to train against the saved
+    The Python that `vehicle_lang.training` generates to train against the saved
     specification with the named logic, as `PythonTranslation.compile_program`
     writes it out, but without running it. The parameters given values have
     them inlined; the rest stay arguments of the loss functions. Raises

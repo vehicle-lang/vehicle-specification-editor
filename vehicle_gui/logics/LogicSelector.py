@@ -2,7 +2,7 @@ from typing import Optional
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QLabel, QVBoxLayout, QWidget
-from vehicle_lang.list import LogicSummary
+from vehicle_lang.common.compiler.list import LogicSummary
 
 from vehicle_gui.components.declaration_field import DECLARATION_SPACING, declaration_field
 from vehicle_gui.logics.logic_help import logic_description

@@ -3,7 +3,7 @@ from typing import Optional
 from PyQt6.QtCore import QPoint, QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QMouseEvent, QPainter
 from PyQt6.QtWidgets import QSizePolicy, QToolTip, QWidget
-from vehicle_lang.verify import PropertyAddress
+from vehicle_lang.verification import PropertyAddress
 
 from vehicle_gui.verification.Status import Status
 from vehicle_gui.verification.StatusStyle import STATUS_COLOURS

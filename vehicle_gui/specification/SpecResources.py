@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Optional
 
 from PyQt6.QtCore import QObject, pyqtSignal
-from vehicle_lang.list import SpecificationSummary
+from vehicle_lang.common.compiler.list import SpecificationSummary
 
 from vehicle_gui.project.ResourceChoices import ParameterValue, ResourceChoices
 from vehicle_gui.project.SpecProject import SpecProject

@@ -2,8 +2,8 @@ from collections import Counter
 from typing import Iterable, Optional
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
-from vehicle_lang.list import PropertySummary
-from vehicle_lang.verify import (
+from vehicle_lang.common.compiler.list import PropertySummary
+from vehicle_lang.verification import (
     MultiPropertyFinish,
     MultiPropertyStart,
     ProgressEvent,
@@ -25,6 +25,7 @@ from vehicle_gui.verification.PropertyResult import PropertyResult
 from vehicle_gui.verification.QueryRun import QueryRun
 from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status, combined_status
+from vehicle_gui.verification.witness import witness_of
 
 
 def scalar_address(name: str) -> PropertyAddress:
@@ -266,32 +267,32 @@ class VerificationResults(QObject):
     def handle_event(self, event: ProgressEvent) -> None:
         match event:
             case MultiPropertyStart():
-                self._group_status[event.propertyName] = Status.VERIFYING
+                self._group_status[event.property_name] = Status.VERIFYING
             case MultiPropertyFinish():
-                self._group_status.pop(event.propertyName, None)
+                self._group_status.pop(event.property_name, None)
             case PropertyStart():
-                self._result_for(event.propertyAddress).start(event.timestamp, event.totalQueries)
+                self._result_for(event.property_address).start(event.timestamp, event.total_queries)
             case PropertyFinish():
-                result = self._result_for(event.propertyAddress)
-                result.witness = event.witness
+                result = self._result_for(event.property_address)
+                result.witness = witness_of(event.result)
                 # A property whose solver couldn't decide a query stays undecided.
                 if result.status is not Status.UNDECIDED or not event.verified:
                     result.finish(Status.HOLDS if event.verified else Status.FAILS, event.timestamp)
             case QueryStart():
-                address = event.queryAddress
+                address = event.query_address
                 self._result_for(address.property).queries[address.queryID] = QueryRun(started=event.timestamp)
             case QuerySkipped():
-                self._result_for(event.queryAddress.property).skipped.add(event.queryAddress.queryID)
+                self._result_for(event.query_address.property).skipped.add(event.query_address.queryID)
             case QueryFinish():
-                run = self._query_run(event.queryAddress, event.timestamp)
+                run = self._query_run(event.query_address, event.timestamp)
                 run.satisfiable = event.satisfied
                 run.assignment = event.assignment
                 run.finish(event.timestamp)
             case QueryError():
-                run = self._query_run(event.queryAddress, event.timestamp)
+                run = self._query_run(event.query_address, event.timestamp)
                 run.failure = event.failure
                 run.finish(event.timestamp)
-                result = self._result_for(event.queryAddress.property)
+                result = self._result_for(event.query_address.property)
                 result.failure = event.failure
                 result.finish(Status.UNDECIDED, event.timestamp)
             case VerificationStart() | VerificationFinish():

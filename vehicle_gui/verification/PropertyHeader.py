@@ -2,7 +2,7 @@ from typing import Optional
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
-from vehicle_lang.verify import PropertyAddress
+from vehicle_lang.verification import PropertyAddress
 
 from vehicle_gui.components.ElidedLabel import ElidedLabel
 from vehicle_gui.components.StopButton import StopButton

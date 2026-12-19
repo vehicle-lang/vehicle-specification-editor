@@ -3,7 +3,7 @@ from typing import Optional
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QStackedWidget, QVBoxLayout, QWidget
-from vehicle_lang.list import SpecificationSummary
+from vehicle_lang.common.compiler.list import SpecificationSummary
 
 from vehicle_gui.verification.PropertyList import PropertyList
 from vehicle_gui.verification.PropertyPanel import PropertyPanel

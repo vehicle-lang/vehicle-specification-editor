@@ -14,7 +14,7 @@ class ReadOnlyBanner(QFrame):
         "This is the Python that Vehicle generates for the loss function, shown so you can check that "
         "it looks reasonable. It can't be edited or run here. To train a network with it, load the "
         "specification in your own Python training code with the vehicle_lang module, e.g. "
-        "<b>vehicle_lang.loss.pytorch.load_specification(path)</b>."
+        "<b>vehicle_lang.training.load_loss_functions(path, backend=PyTorchBackend())</b>."
         "</span>"
     )
 

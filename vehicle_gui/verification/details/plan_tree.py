@@ -6,8 +6,10 @@ numbered queries the solver is asked, in the order they are run.
 from dataclasses import dataclass
 from typing import Union
 
-from vehicle_lang._ast.common import BooleanExpr, Conjunct, Disjunct, NonTrivial, Query, Trivial
-from vehicle_lang.verify._plan import PropertyPlan, QuerySetPlan
+from vehicle_lang.common.compiler._haskell.data import (
+    BooleanExpr, Conjunct, Disjunct, NonTrivial, Query, QuerySet, Trivial,
+)
+from vehicle_lang.common.compiler._haskell.verification import PropertyPlan, QuerySetPlan
 
 
 @dataclass(frozen=True)
@@ -55,7 +57,7 @@ def queries(node: PlanNode) -> list[int]:
     return []
 
 
-def _expression(expr: BooleanExpr[QuerySetPlan]) -> PlanNode:
+def _expression(expr: BooleanExpr[QuerySet[QuerySetPlan]]) -> PlanNode:
     if isinstance(expr, Query):
         return _query_set(expr.value)
     if isinstance(expr, Conjunct):
@@ -64,11 +66,11 @@ def _expression(expr: BooleanExpr[QuerySetPlan]) -> PlanNode:
     return Operator("OR", tuple(_expression(child) for child in expr.disjuncts.unDisjunctAll))
 
 
-def _query_set(query_set: QuerySetPlan) -> PlanNode:
+def _query_set(query_set: QuerySet[QuerySetPlan]) -> PlanNode:
     # Satisfied if any query of any partition is: one OR over all of them.
     leaves = tuple(
         QueryLeaf(query.queryAddress.queryID)
-        for partition in query_set.partitions.unDisjunctAll
+        for partition in query_set.querySet.partitions.unDisjunctAll
         for query in partition.partitionQueries.unDisjunctAll
     )
     node: PlanNode = leaves[0] if len(leaves) == 1 else Operator("OR", leaves, under_not=query_set.negated)

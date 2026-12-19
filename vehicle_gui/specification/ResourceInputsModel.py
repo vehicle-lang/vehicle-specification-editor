@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from vehicle_lang.list import PropertySummary
+from vehicle_lang.common.compiler.list import PropertySummary
 
 
 @dataclass

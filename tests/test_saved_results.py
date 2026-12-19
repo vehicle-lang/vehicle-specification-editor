@@ -4,10 +4,10 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
-from vehicle_lang._ast._nodes import Provenance
-from vehicle_lang._ast.common import DenseTensor
-from vehicle_lang.list import PropertySummary
-from vehicle_lang.verify import PropertyAddress, SolverFailed, SolverTimedOut, WitnessVariable
+from vehicle_lang.common.compiler._haskell.data import DenseTensor
+from vehicle_lang.common.compiler._haskell.provenance import Provenance
+from vehicle_lang.common.compiler.list import PropertySummary
+from vehicle_lang.verification import PropertyAddress, QuantifiedVariableAssignment, SolverFailed, SolverTimedOut
 
 from vehicle_gui.project.ResourceChoices import ResourceChoices
 from vehicle_gui.project.SpecProject import SpecProject
@@ -42,8 +42,8 @@ def _failing() -> PropertyResult:
         timeout=60,
         duration=1.5,
         witness={
-            "x": WitnessVariable("Input", DenseTensor((2,), (Fraction(1, 3), Fraction(-2)))),
-            "r": WitnessVariable("Pair", {"a": DenseTensor((), (Fraction(5),))}),
+            "x": QuantifiedVariableAssignment("Input", DenseTensor((2,), (Fraction(1, 3), Fraction(-2)))),
+            "r": QuantifiedVariableAssignment("Pair", {"a": DenseTensor((), (Fraction(5),))}),
         },
         total_queries=3,
         queries={
@@ -87,7 +87,7 @@ def test_witnesses_saved_without_their_types_are_read_with_the_type_of_their_sha
     data["witness"] = {"x": {"shape": [2], "values": ["1/3", "-2"]}, "s": {"shape": [], "values": ["1"]}}
     del data["skipped"], data["total_queries"]
     _, read = result_from_json(data)
-    assert {name: variable.typeName for name, variable in read.witness.items()} == {
+    assert {name: variable.type_name for name, variable in read.witness.items()} == {
         "x": "Tensor Real [2]",
         "s": "Real",
     }

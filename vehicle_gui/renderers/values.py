@@ -1,8 +1,10 @@
 """Witness values as numpy arrays and as text."""
 
 import numpy as np
-from vehicle_lang._ast.common import DenseTensor, tensor_values
-from vehicle_lang.verify import Witness, WitnessValue
+from vehicle_lang.common.compiler._haskell.data import DenseTensor, tensor_values
+from vehicle_lang.verification import WitnessValue
+
+from vehicle_gui.verification.witness import Witness
 
 
 def to_array(tensor: DenseTensor) -> np.ndarray:

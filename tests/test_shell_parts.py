@@ -76,7 +76,7 @@ def test_the_settings_popover_gives_the_settings_saved_or_none_if_cancelled(tmp_
 
 
 def test_a_crash_reading_the_saved_file_is_announced_not_raised(monkeypatch, tmp_path) -> None:
-    from vehicle_lang.error import VehicleInternalError
+    from vehicle_lang import VehicleInternalError
 
     import vehicle_gui.specification.SpecificationModel as specification_model
 

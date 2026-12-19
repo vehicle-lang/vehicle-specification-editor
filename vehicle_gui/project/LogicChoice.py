@@ -3,12 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Any, Optional, Sequence
 
-from vehicle_lang.list import LogicSummary
+from vehicle_lang.common.compiler.list import LogicSummary
 
 from vehicle_gui.project.ResourceChoices import ParameterValue
 
 DEFAULT_LOGIC = "DL2Loss"
-"""The logic `vehicle_lang.loss.pytorch.load_specification` uses unless told otherwise."""
+"""The logic `vehicle_lang.training.load_loss_functions` uses unless told otherwise."""
 
 
 @dataclass(frozen=True)

@@ -2,10 +2,10 @@ import json
 from pathlib import Path
 
 from PyQt6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QPushButton, QWidget
-from vehicle_lang.verify import Witness
 
 from vehicle_gui.error_handling import show_user_error
 from vehicle_gui.renderers.values import witness_json, witness_text
+from vehicle_gui.verification.witness import Witness
 
 
 class WitnessButtons(QWidget):

@@ -3,7 +3,7 @@ import threading
 import traceback
 
 from PyQt6.QtWidgets import QApplication, QMessageBox, QWidget
-from vehicle_lang.error import VehicleError, VehicleInternalError
+from vehicle_lang import VehicleError, VehicleInternalError
 
 
 ISSUES_URL = "https://github.com/vehicle-lang/vehicle-specification-editor/issues"

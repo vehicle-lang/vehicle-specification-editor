@@ -3,7 +3,7 @@ import threading
 from typing import Any
 
 from PyQt6.QtCore import QThread, pyqtSignal
-from vehicle_lang.verify import verify_async
+from vehicle_lang.verification import verify_async
 
 
 class VerificationThread(QThread):

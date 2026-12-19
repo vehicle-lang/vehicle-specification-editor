@@ -4,13 +4,14 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
-from vehicle_lang.verify import Witness, WitnessVariable
+from vehicle_lang.verification import QuantifiedVariableAssignment
 
 from vehicle_gui.components.DeclarationHeading import DeclarationHeading
 from vehicle_gui.components.RendererMenu import RendererMenu
 from vehicle_gui.renderers.values import to_array, value_text
 from vehicle_gui.theme.stylesheet import clear_layout, mono_font
 from vehicle_gui.verification.WitnessRendering import VariableLook, WitnessRendering
+from vehicle_gui.verification.witness import Witness
 
 
 class WitnessView(QWidget):
@@ -34,13 +35,13 @@ class WitnessView(QWidget):
         for name, variable in witness.items():
             self._layout.addWidget(self._box(name, variable))
 
-    def _box(self, name: str, variable: WitnessVariable) -> QWidget:
+    def _box(self, name: str, variable: QuantifiedVariableAssignment) -> QWidget:
         value = variable.value
         if isinstance(value, dict):
             # A record: its fields as text, until renderers can draw records.
-            return _VariableBox(DeclarationHeading(name, variable.typeName), None, _text(value_text(value)))
+            return _VariableBox(DeclarationHeading(name, variable.type_name), None, _text(value_text(value)))
         data = to_array(value)
-        look = self._rendering.look(variable.typeName)
+        look = self._rendering.look(variable.type_name)
         renderer = self._rendering.create_renderer(look)
         renderer.render(data)
         chooser = _RendererButton(look, lambda chosen: self._rendering.choose_renderer(look, chosen))

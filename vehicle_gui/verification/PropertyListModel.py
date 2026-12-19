@@ -1,7 +1,7 @@
 from typing import Any, Optional
 
 from PyQt6.QtCore import QAbstractItemModel, QModelIndex, QObject, Qt
-from vehicle_lang.verify import PropertyAddress
+from vehicle_lang.verification import PropertyAddress
 
 from vehicle_gui.verification.InputChange import joined
 from vehicle_gui.verification.Status import Status

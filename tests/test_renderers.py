@@ -4,9 +4,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from vehicle_lang._ast.common import DenseTensor
-from vehicle_lang.list import list_entities
-from vehicle_lang.verify import WitnessVariable
+from vehicle_lang.common.compiler._haskell.data import DenseTensor
+from vehicle_lang.common.compiler.list import list_entities
+from vehicle_lang.verification import QuantifiedVariableAssignment
 
 from vehicle_gui.renderers.RendererRegistry import RendererRegistry
 from vehicle_gui.renderers.type_shapes import tensor_shape
@@ -81,7 +81,7 @@ def test_user_renderers_are_loaded_and_a_broken_file_is_skipped(tmp_path: Path) 
 def test_witness_values_become_arrays_text_and_json() -> None:
     tensor = DenseTensor((2, 2), (Fraction(1, 2), Fraction(0), Fraction(1), Fraction(-3, 4)))
     assert np.array_equal(to_array(tensor), np.array([[0.5, 0.0], [1.0, -0.75]]))
-    witness = {"x": WitnessVariable("Matrix", tensor)}
+    witness = {"x": QuantifiedVariableAssignment("Matrix", tensor)}
     assert witness_text(witness) == "x = [[0.5 0]\n [1 -0.75]]"
     assert witness_json(witness) == {"x": [[0.5, 0.0], [1.0, -0.75]]}
 

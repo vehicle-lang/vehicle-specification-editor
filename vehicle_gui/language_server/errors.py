@@ -3,8 +3,8 @@
 from typing import Optional
 
 from lsprotocol import types
-from vehicle_lang._ast._nodes import Provenance
-from vehicle_lang.error import VehicleUserError
+from vehicle_lang import VehicleUserError
+from vehicle_lang.common.compiler._haskell.provenance import Provenance
 
 _FIX = "\nFix: "
 _NO_LOCATION = types.Range(start=types.Position(line=0, character=0), end=types.Position(line=0, character=0))

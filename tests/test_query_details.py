@@ -3,10 +3,12 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
-from vehicle_lang._ast._nodes import Provenance
-from vehicle_lang._ast.common import Conjunct, ConjunctAll, DisjunctAll, NonTrivial, Query, Trivial
-from vehicle_lang.list import PropertySummary
-from vehicle_lang.verify import (
+from vehicle_lang.common.compiler._haskell.data import Conjunct, ConjunctAll, DisjunctAll, NonTrivial, Query, QuerySet, Trivial
+from vehicle_lang.common.compiler._haskell.provenance import Provenance
+from vehicle_lang.common.compiler._haskell.verification import PartitionPlan, QueryPlan, QuerySetPlan, QuerySetVariables
+from vehicle_lang.common.compiler.list import PropertySummary
+from vehicle_lang.verification import (
+    Falsified,
     PropertyFinish,
     PropertyStart,
     QueryAddress,
@@ -16,7 +18,6 @@ from vehicle_lang.verify import (
     QueryStart,
     SolverTimedOut,
 )
-from vehicle_lang.verify._plan import PartitionPlan, QueryPlan, QuerySetPlan, QuerySetVariables
 
 from vehicle_gui.project.ResourceChoices import ResourceChoices
 from vehicle_gui.project.VerifySettings import VerifySettings
@@ -43,14 +44,17 @@ def _query_set(first: int, partitions: list[int], negated: bool = True) -> Query
     """A query set whose partitions have the given numbers of queries, numbered from `first`."""
     numbers = iter(range(first, first + sum(partitions)))
     return Query(
-        QuerySetPlan(
+        QuerySet(
             negated,
-            QuerySetVariables((), ()),
-            DisjunctAll(
-                tuple(
-                    PartitionPlan((), DisjunctAll(tuple(QueryPlan(QueryAddress(next(numbers), P), (), {}, ()) for _ in range(size))))
-                    for size in partitions
-                )
+            QuerySetPlan(
+                QuerySetVariables((), ()),
+                DisjunctAll(
+                    tuple(
+                        PartitionPlan((), DisjunctAll(tuple(QueryPlan(QueryAddress(next(numbers), P), (), {}, ()) for _ in range(size))))
+                        for size in partitions
+                    )
+                ),
+                "",
             ),
         )
     )
@@ -97,7 +101,7 @@ def test_query_statuses_follow_the_run() -> None:
     results.handle_event(QueryStart(QueryAddress(2, P)))
     results.handle_event(QueryFinish(QueryAddress(2, P), True, {"x0": Fraction(1, 2)}))
     results.handle_event(QuerySkipped(QueryAddress(3, P)))
-    results.handle_event(PropertyFinish(P, False))
+    results.handle_event(PropertyFinish(P, Falsified(())))
     assert [query_status(result(), q) for q in (1, 2, 3)] == [
         QueryStatus.UNSATISFIABLE,
         QueryStatus.SATISFIABLE,

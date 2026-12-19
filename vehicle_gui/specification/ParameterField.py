@@ -2,7 +2,7 @@ from typing import Optional
 
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QLineEdit, QWidget
-from vehicle_lang.error import VehicleUserError
+from vehicle_lang import VehicleUserError
 
 from vehicle_gui.project.ResourceChoices import ParameterValue
 from vehicle_gui.specification.resource_problems import problems_text

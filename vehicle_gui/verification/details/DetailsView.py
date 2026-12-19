@@ -3,7 +3,7 @@ from typing import Optional
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QStackedWidget, QVBoxLayout, QWidget
-from vehicle_lang.verify import PropertyAddress, QueryAddress
+from vehicle_lang.verification import PropertyAddress, QueryAddress
 
 from vehicle_gui.components.SideSplitter import SideSplitter
 from vehicle_gui.verification.details.operator_meaning import meaning

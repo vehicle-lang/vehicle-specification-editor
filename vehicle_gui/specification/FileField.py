@@ -3,7 +3,7 @@ from typing import Callable, Optional
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
-from vehicle_lang.error import VehicleUserError
+from vehicle_lang import VehicleUserError
 
 from vehicle_gui.specification.resource_problems import problems_text
 from vehicle_gui.theme.icons import icon

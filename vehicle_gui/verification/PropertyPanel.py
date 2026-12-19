@@ -3,8 +3,8 @@ from typing import Optional
 
 from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import QVBoxLayout, QWidget
-from vehicle_lang.list import SpecificationSummary
-from vehicle_lang.verify import PropertyAddress
+from vehicle_lang.common.compiler.list import SpecificationSummary
+from vehicle_lang.verification import PropertyAddress
 
 from vehicle_gui.verification.details.DetailsView import DetailsView
 from vehicle_gui.verification.OutOfDateBanner import OutOfDateBanner

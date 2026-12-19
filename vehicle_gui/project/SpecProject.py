@@ -46,7 +46,7 @@ class SpecProject:
 
     @property
     def cache_dir(self) -> Path:
-        """The cache passed to `vehicle_lang.verify`. Created when first used."""
+        """The cache passed to `vehicle_lang.verification.verify`. Created when first used."""
         path = self.directory / "cache"
         path.mkdir(parents=True, exist_ok=True)
         return path

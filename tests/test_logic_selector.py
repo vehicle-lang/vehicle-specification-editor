@@ -1,7 +1,7 @@
 import os
 
 import pytest
-from vehicle_lang.list import LogicParameterSummary, LogicSummary
+from vehicle_lang.common.compiler.list import LogicParameterSummary, LogicSummary
 
 from vehicle_gui.project.LogicChoice import LogicChoice
 
