@@ -8,9 +8,9 @@ from vehicle_gui.verification.Status import Status
 
 class Filter(Enum):
     ALL = "All"
-    FAILS = "Fails"
-    HOLDS = "Holds"
-    OTHER = "Other"
+    FAILS = "Fail"
+    HOLDS = "Hold"
+    OTHER = "Unknown"
 
     def accepts(self, status: Status) -> bool:
         match self:

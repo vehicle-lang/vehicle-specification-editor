@@ -8,7 +8,7 @@ from vehicle_gui.components.declaration_field import DECLARATION_SPACING, declar
 from vehicle_gui.logics.logic_help import logic_description
 from vehicle_gui.project.LogicChoice import LogicChoice
 from vehicle_gui.specification.ParameterField import ParameterField
-from vehicle_gui.theme.stylesheet import clear_layout
+from vehicle_gui.theme.stylesheet import clear_layout, settle_layout
 
 
 class LogicSelector(QWidget):
@@ -82,6 +82,8 @@ class LogicSelector(QWidget):
         self._description.setText(logic_description(logic) if logic is not None else "")
         self._description.setVisible(logic is not None)
         self._show_parameters(logic)
+        # Else the new fields are drawn squeezed for a frame, leaving a smear above them.
+        settle_layout(self.layout())
 
     def _show_parameters(self, logic: Optional[LogicSummary]) -> None:
         if logic != self._fields_for:

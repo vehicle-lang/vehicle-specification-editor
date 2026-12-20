@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from vehicle_gui.renderers.RendererOption import RendererOption
 from vehicle_gui.renderers.RendererRegistry import RendererRegistry
 from vehicle_gui.renderers.VariableRenderer import VariableRenderer
 from vehicle_gui.specification.SpecResources import SpecResources
@@ -16,8 +15,7 @@ class VariableLook:
     type_text: str
     """Its type written out, e.g. "Tensor Real [28, 28]" for `Image`."""
     renderer: str
-    options: list[RendererOption]
-    """Every renderer, with why it can't draw it if it can't; choosing one sets it for the type everywhere."""
+    """The renderer chosen for the type; choosing another sets it for the type everywhere."""
 
 
 class WitnessRendering(QObject):
@@ -27,12 +25,11 @@ class WitnessRendering(QObject):
     """
 
     changed = pyqtSignal()
-    """A renderer choice, or the specification's types, changed: witnesses should be drawn again."""
+    """A renderer choice, the renderers, or the specification's types, changed: witnesses should be drawn again."""
 
-    def __init__(self, resources: SpecResources, registry: RendererRegistry, parent: QObject | None = None):
+    def __init__(self, resources: SpecResources, parent: QObject | None = None):
         super().__init__(parent)
         self._resources = resources
-        self._registry = registry
         self.generation = 0
         """Goes up with each change, so a view can tell whether what it drew is still right."""
         resources.changed.connect(self._on_changed)
@@ -50,11 +47,14 @@ class WitnessRendering(QObject):
             type_name=type_name,
             type_text=type_text,
             renderer=self._resources.renderer(type_name, type_text),
-            options=self._resources.renderer_options(type_text),
         )
 
+    @property
+    def registry(self) -> RendererRegistry:
+        return self._resources.renderers
+
     def create_renderer(self, look: VariableLook) -> VariableRenderer:
-        return self._registry.create(look.renderer)
+        return self.registry.create(look.renderer)
 
     def choose_renderer(self, look: VariableLook, renderer: str) -> None:
         self._resources.set_renderer(look.type_name, renderer)

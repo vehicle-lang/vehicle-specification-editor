@@ -4,7 +4,7 @@ import numpy as np
 from vehicle_lang.common.compiler._haskell.data import DenseTensor, tensor_values
 from vehicle_lang.verification import WitnessValue
 
-from vehicle_gui.verification.witness import Witness
+from vehicle_gui.verification.evidence import Witness
 
 
 def to_array(tensor: DenseTensor) -> np.ndarray:

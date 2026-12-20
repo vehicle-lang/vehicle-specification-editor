@@ -1,17 +1,15 @@
 from typing import Optional
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
-)
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 from vehicle_lang.verification import QuantifiedVariableAssignment
 
 from vehicle_gui.components.DeclarationHeading import DeclarationHeading
-from vehicle_gui.components.RendererMenu import RendererMenu
+from vehicle_gui.components.RendererField import RendererField
 from vehicle_gui.renderers.values import to_array, value_text
 from vehicle_gui.theme.stylesheet import clear_layout, mono_font
 from vehicle_gui.verification.WitnessRendering import VariableLook, WitnessRendering
-from vehicle_gui.verification.witness import Witness
+from vehicle_gui.verification.evidence import Witness
 
 
 class WitnessView(QWidget):
@@ -44,7 +42,10 @@ class WitnessView(QWidget):
         look = self._rendering.look(variable.type_name)
         renderer = self._rendering.create_renderer(look)
         renderer.render(data)
-        chooser = _RendererButton(look, lambda chosen: self._rendering.choose_renderer(look, chosen))
+        chooser = RendererField(self._rendering.registry, look.type_name, look.type_text, data)
+        chooser.set_current(look.renderer)
+        chooser.setToolTip(f"Drawn with the {look.renderer} renderer chosen for {look.type_name}")
+        chooser.renderer_chosen.connect(lambda chosen: self._rendering.choose_renderer(look, chosen))
         return _VariableBox(DeclarationHeading(name, look.type_name), chooser, renderer.widget)
 
 
@@ -74,24 +75,6 @@ class _VariableBox(QFrame):
         layout.setSpacing(0)
         layout.addWidget(header)
         layout.addLayout(body)
-
-
-class _RendererButton(QToolButton):
-    """The renderer drawing a variable, which opens a menu of the others."""
-
-    def __init__(self, look: VariableLook, choose):
-        super().__init__()
-        self.setObjectName("RendererButton")
-        self.setText(look.renderer)
-        self.setToolTip(f"Drawn with the {look.renderer} renderer chosen for {look.type_name}")
-        if len(look.options) > 1:
-            menu = RendererMenu(look.options, self)
-            menu.set_current(look.renderer)
-            menu.renderer_chosen.connect(choose)
-            self.setMenu(menu)
-            self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        else:
-            self.setEnabled(False)
 
 
 def _text(text: str) -> QLabel:

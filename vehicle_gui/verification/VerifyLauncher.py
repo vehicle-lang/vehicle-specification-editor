@@ -79,7 +79,7 @@ class VerifyLauncher(QObject):
             )
             return
         settings = self.settings()
-        if settings.solver is None:
+        if not settings.ready():
             settings = self._edit_settings(accept_text="Verify")
             if settings is None:
                 return

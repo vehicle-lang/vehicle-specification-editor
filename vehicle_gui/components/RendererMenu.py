@@ -10,42 +10,57 @@ from vehicle_gui.theme.Colors import Colors
 
 class RendererMenu(QMenu):
     """
-    The renderers that can draw a type, the one chosen ticked, and a
-    sub-menu of those that can't, each greyed out with why not.
+    The built-in renderers that can draw a type, then a sub-menu of the
+    user's own that can, with items to create a new one and to manage them, and a sub-menu
+    of those that can't, each greyed out with why not. The one chosen is ticked.
     """
 
     renderer_chosen = pyqtSignal(str)
+    create_requested = pyqtSignal()
+    manage_requested = pyqtSignal()
 
+    CUSTOM_TITLE = "Custom renderers"
     UNAVAILABLE_TITLE = "Not applicable"
+    CREATE_TITLE = "Create a renderer…"
+    MANAGE_TITLE = "Manage custom renderers…"
     REASON_WIDTH = 280
 
-    def __init__(self, options: list[RendererOption], parent: QWidget | None = None):
+    def __init__(self, options: list[RendererOption], current: str, parent: QWidget | None = None):
         super().__init__(parent)
         self._group = QActionGroup(self)
         self._group.setExclusive(True)
         self._group.triggered.connect(lambda action: self.renderer_chosen.emit(action.text()))
-        for option in options:
-            if option.available:
-                action = self.addAction(option.name)
-                action.setCheckable(True)
-                self._group.addAction(action)
+        self.unavailable_menu: QMenu | None = None
+
+        available = [option for option in options if option.available]
+        for option in available:
+            if not option.custom:
+                self._add_choice(self, option, current)
+
+        self.addSeparator()
+        self.custom_menu = self.addMenu(self.CUSTOM_TITLE)
+        for option in available:
+            if option.custom:
+                self._add_choice(self.custom_menu, option, current)
+        self.custom_menu.addSeparator()
+        self.custom_menu.addAction(self.CREATE_TITLE).triggered.connect(lambda: self.create_requested.emit())
+        self.custom_menu.addAction(self.MANAGE_TITLE).triggered.connect(lambda: self.manage_requested.emit())
 
         unavailable = [option for option in options if not option.available]
         if unavailable:
-            self.addSeparator()
             self.unavailable_menu = self.addMenu(f"{self.UNAVAILABLE_TITLE} ({len(unavailable)})")
             for option in unavailable:
                 self.unavailable_menu.addAction(self._unavailable_entry(option))
-        else:
-            self.unavailable_menu = None
 
     @property
     def available_actions(self):
         return self._group.actions()
 
-    def set_current(self, name: str) -> None:
-        for action in self._group.actions():
-            action.setChecked(action.text() == name)
+    def _add_choice(self, menu: QMenu, option: RendererOption, current: str) -> None:
+        action = menu.addAction(option.name)
+        action.setCheckable(True)
+        action.setChecked(option.name == current)
+        self._group.addAction(action)
 
     def _unavailable_entry(self, option: RendererOption) -> QWidgetAction:
         """A renderer that can't be chosen, greyed out, with why not under it."""

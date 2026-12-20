@@ -270,17 +270,26 @@ class _SolverField(QWidget):
         self._update()
 
     def _add(self, path: Path) -> None:
-        self._combo.addItem(path.name, path)
+        # Checked once, when added: a solver saved with the settings may since have gone.
+        missing = not path.is_file()
+        self._combo.addItem(f"{path.name} (not found)" if missing else path.name, path)
         self._combo.setItemData(self._combo.count() - 1, str(path), Qt.ItemDataRole.ToolTipRole)
 
     def _update(self) -> None:
         solver = self.solver()
+        missing = solver is not None and not solver.is_file()
         if solver is None:
             where = "None found on your PATH" if not self._found else "None chosen"
             self._hint.setText(f"{where} · {link('choose', 'Choose one…')}")
+        elif missing:
+            others = " · or pick one found on your PATH above" if self._found else ""
+            self._hint.setText(f"Not found at {solver.parent}{others} · {link('choose', 'Choose another…')}")
         else:
             where = "Found on your PATH" if solver in self._found else f"Chosen from {solver.parent}"
             self._hint.setText(f"{where} · {link('choose', 'Choose another…')}")
+        self._hint.setProperty("problem", missing)
+        self._hint.style().unpolish(self._hint)
+        self._hint.style().polish(self._hint)
         self._combo.setToolTip(str(solver) if solver else "")
         self.changed.emit()
 

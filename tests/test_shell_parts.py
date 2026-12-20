@@ -141,3 +141,22 @@ def test_a_help_mark_explains_at_once_when_the_pointer_is_over_it() -> None:
     assert QToolTip.isVisible() and ".onnx" in QToolTip.text()
     mark.leaveEvent(None)
     assert Card("Datasets").findChild(HelpMark) is None
+
+
+def test_a_solver_that_has_gone_is_shown_as_missing(tmp_path) -> None:
+    from PyQt6.QtWidgets import QWidget
+
+    from vehicle_gui.project.VerifySettings import VerifySettings
+    from vehicle_gui.verification.SettingsPopover import SettingsPopover
+
+    gone = VerifySettings(solver=tmp_path / "Marabou")
+    assert gone.solver_missing() and not gone.ready()
+    assert "isn't at" in gone.summary()
+
+    window = QWidget()
+    popover = SettingsPopover(window, gone, "spec.vcl")
+    assert popover._solver._combo.currentText() == "Marabou (not found)"
+    assert "Not found at" in popover._solver._hint.text()
+
+    (tmp_path / "Marabou").write_text("")
+    assert VerifySettings(solver=tmp_path / "Marabou").ready()

@@ -8,6 +8,7 @@ from PyQt6.QtCore import QLoggingCategory, QTimer
 from vehicle_gui.desktop_entry import register_at_startup
 from vehicle_gui.diagnostics import StallWatchdog
 from vehicle_gui.error_handling import SafeApplication, install_exception_hooks, report_exception
+from vehicle_gui.settings import use_own_vehicle_path
 from vehicle_gui.shell.MainWindow import MainWindow
 from vehicle_gui.theme.app_icon import app_icon
 from vehicle_gui.theme.stylesheet import apply_theme
@@ -53,6 +54,7 @@ def _quiet_qt_warnings() -> None:
 
 
 def main():
+    use_own_vehicle_path()
     _quiet_qt_warnings()
     app = SafeApplication(sys.argv)
     apply_theme(app)

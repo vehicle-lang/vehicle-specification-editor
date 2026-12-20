@@ -8,6 +8,8 @@ class RendererOption:
 
     name: str
     unavailable: Optional[str] = None  # From `VariableRenderer.supports_variable_type`.
+    custom: bool = False
+    """The user's own rather than built in."""
 
     @property
     def available(self) -> bool:

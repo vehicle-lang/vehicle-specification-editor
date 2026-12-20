@@ -8,6 +8,7 @@ shown with `set_style_property`, so that the style is re-applied.
 
 import html
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont, QFontDatabase, QFontInfo
 from PyQt6.QtWidgets import QApplication, QLayout, QWidget
 
@@ -60,6 +61,39 @@ def clear_layout(layout: QLayout) -> None:
             discard_widget(widget)
         elif child_layout is not None:
             clear_layout(child_layout)
+
+
+def settle_layout(layout: QLayout) -> None:
+    """
+    Shows the widgets just added to the layout and lays out its window, or its
+    scroll area's content, around them now, rather than once control returns
+    to the event loop.
+
+    Left to Qt, the new widgets are shown later, and the layout is then
+    applied at the widget's old size, which squeezes them, before the
+    widget's own parent makes room for them. A frame can be drawn in between,
+    and on Wayland what it drew is left behind when they move.
+    """
+    _show_added(layout)
+    widget = layout.parentWidget()
+    if widget is None:
+        return
+    while (parent := widget.parentWidget()) is not None and parent.layout() is not None and not widget.isWindow():
+        widget = parent
+    outermost = widget.layout()
+    if outermost is not None:
+        outermost.activate()
+
+
+def _show_added(layout: QLayout) -> None:
+    for index in range(layout.count()):
+        item = layout.itemAt(index)
+        widget, child_layout = item.widget(), item.layout()
+        # A widget that hasn't been shown or hidden yet is one the layout will show.
+        if widget is not None and not widget.testAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide):
+            widget.show()
+        elif child_layout is not None:
+            _show_added(child_layout)
 
 
 def apply_theme(app: QApplication) -> None:
@@ -360,6 +394,9 @@ QPushButton[variant="primary"]:disabled, QPushButton[variant="secondary"]:disabl
     color: {C.TEXT_SECONDARY};
     font-size: 12px;
 }}
+#SettingsHint[problem="true"] {{
+    color: {C.ERROR_TEXT};
+}}
 #SettingsReset {{
     font-size: 12px;
 }}
@@ -384,11 +421,8 @@ QSpinBox:focus {{
     font-size: 22px;
     font-weight: 600;
 }}
-#StartSubtitle, #StartNote, #EmptyStateText {{
+#StartSubtitle, #EmptyStateText {{
     color: {C.TEXT_SECONDARY};
-}}
-#StartNote {{
-    font-size: 12px;
 }}
 #SectionHeading, #EmptyStateTitle {{
     font-weight: 600;
@@ -830,6 +864,21 @@ QComboBox QAbstractItemView {{
     border-top-left-radius: 8px;
     border-top-right-radius: 8px;
 }}
+#EvidenceSection {{
+    border: 1px solid {C.DIVIDER};
+    border-radius: 10px;
+    background: transparent;
+}}
+#EvidenceQuantifier {{
+    color: {C.TEXT};
+    font-weight: 600;
+    background: transparent;
+}}
+#EvidenceDescription {{
+    color: {C.TEXT_SECONDARY};
+    font-size: 13px;
+    background: transparent;
+}}
 #VariableValues {{
     color: {C.TEXT};
     background: transparent;
@@ -839,30 +888,6 @@ QComboBox QAbstractItemView {{
     color: {C.TEXT_SECONDARY};
     font-size: 13px;
     background: transparent;
-}}
-#RendererButton {{
-    min-height: 24px;
-    padding: 0 8px;
-    border: 1px solid {C.FIELD_BORDER};
-    border-radius: 6px;
-    background: {C.SURFACE};
-    color: {C.ACCENT_TEXT};
-    font-size: 13px;
-    font-weight: 600;
-}}
-#RendererButton:hover {{
-    border-color: {C.ACCENT_BORDER};
-    background: {C.ACCENT_SOFT};
-}}
-#RendererButton:disabled {{
-    border-color: transparent;
-    background: transparent;
-    color: {C.TEXT_SECONDARY};
-    font-weight: 400;
-}}
-#RendererButton::menu-indicator {{
-    image: none;
-    width: 0;
 }}
 #CounterExampleScroll, #CounterExampleDetail {{
     background: transparent;
@@ -1009,6 +1034,53 @@ QScrollBar::add-page, QScrollBar::sub-page {{
 QAbstractScrollArea::corner {{
     background: transparent;
     border: none;
+}}
+
+/* The dialog that creates a renderer */
+#CreateRendererDialog, #CustomRenderersDialog {{
+    background: {C.SURFACE};
+}}
+#CustomRendererRow {{
+    border: 1px solid {C.BORDER};
+    border-radius: 8px;
+}}
+#CustomRendererName {{
+    font-weight: 600;
+}}
+#DialogTitle {{
+    font-size: 17px;
+    font-weight: 600;
+}}
+#DialogStep {{
+    font-weight: 600;
+}}
+QPlainTextEdit#DialogText {{
+    padding: 6px;
+    border: 1px solid {C.FIELD_BORDER};
+    border-radius: 8px;
+    background: {C.FIELD};
+    selection-background-color: {C.ACCENT_SOFT};
+    selection-color: {C.TEXT};
+}}
+QPlainTextEdit#DialogText:focus {{
+    border-color: {C.ACCENT};
+    background: {C.SURFACE};
+}}
+#CandidateOutcome[outcome="passed"] {{
+    color: {C.HOLDS_TEXT};
+    font-weight: 500;
+}}
+#CandidateOutcome[outcome="failed"] {{
+    color: {C.ERROR_TEXT};
+    font-weight: 500;
+}}
+#CandidateBreaches {{
+    color: {C.WARNING_TEXT};
+}}
+#RendererPreview {{
+    border: 1px solid {C.BORDER};
+    border-radius: 8px;
+    background: {C.SURFACE};
 }}
 
 /* Status bar */

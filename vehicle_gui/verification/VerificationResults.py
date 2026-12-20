@@ -25,7 +25,6 @@ from vehicle_gui.verification.PropertyResult import PropertyResult
 from vehicle_gui.verification.QueryRun import QueryRun
 from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status, combined_status
-from vehicle_gui.verification.witness import witness_of
 
 
 def scalar_address(name: str) -> PropertyAddress:
@@ -274,7 +273,7 @@ class VerificationResults(QObject):
                 self._result_for(event.property_address).start(event.timestamp, event.total_queries)
             case PropertyFinish():
                 result = self._result_for(event.property_address)
-                result.witness = witness_of(event.result)
+                result.evidence = event.result.evidence
                 # A property whose solver couldn't decide a query stays undecided.
                 if result.status is not Status.UNDECIDED or not event.verified:
                     result.finish(Status.HOLDS if event.verified else Status.FAILS, event.timestamp)

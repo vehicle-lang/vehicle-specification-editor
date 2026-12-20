@@ -40,6 +40,9 @@ class AcasXuRenderer(VariableRenderer):
     Vehicle's example; normalised values draw a meaningless encounter.
     """
 
+    HEIGHT = 290
+    """How tall the picture is, in pixels."""
+
     @staticmethod
     def name() -> str:
         return "ACAS Xu Encounter"
@@ -67,7 +70,7 @@ class AcasXuRenderer(VariableRenderer):
 class _EncounterView(QWidget):
     """The picture of the encounter on the left, not to scale, and its values on the right."""
 
-    HEIGHT = 290
+    HEIGHT = AcasXuRenderer.HEIGHT
     PICTURE = 290  # The picture's width.
     MARGIN = 34  # Around the aircraft, for the arrows and labels.
     PLANE = 11  # Half an aircraft's length.

@@ -37,11 +37,6 @@ class StartScreen(QFrame):
         self._recent.setSpacing(8)
         column.addLayout(self._recent)
 
-        note = QLabel("Each specification keeps its own settings and last results, which come back when you open it.")
-        note.setObjectName("StartNote")
-        note.setWordWrap(True)
-        column.addWidget(note)
-
         layout = QVBoxLayout(self)
         layout.addStretch()
         layout.addWidget(content, alignment=Qt.AlignmentFlag.AlignHCenter)

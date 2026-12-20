@@ -51,7 +51,7 @@ def group_subtitle(counts: Counter[Status], status: Status) -> str:
 
 def undecided_reason(result: PropertyResult, name: str) -> str:
     if timed_out(result):
-        limit = f"the {result.timeout} s time limit" if result.timeout is not None else "its time limit"
+        limit = f"the {result.timeout} second time limit" if result.timeout is not None else "its time limit"
         return f"{result.solver} didn't finish within {limit}, so it couldn't prove or disprove {name}."
     return f"{result.solver} stopped without proving or disproving {name}."
 

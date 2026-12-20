@@ -1,6 +1,6 @@
 """
 Results as JSON, to keep them between sessions: each property's status, how
-it was found, its witness, and what the solver did with each of its queries.
+it was found, its evidence, and what the solver did with each of its queries.
 """
 
 import dataclasses
@@ -9,21 +9,26 @@ from typing import Any, Optional
 
 from vehicle_lang.common.compiler._haskell.data import DenseTensor
 from vehicle_lang.verification import (
+    CounterexampleFound,
+    NoCounterexampleExists,
+    NoWitnessExists,
     PropertyAddress,
+    QuantifiedVariableAssignment,
+    QueryAddress,
     QueryFailure,
     SolverAssignmentInvalid,
     SolverFailed,
     SolverReturnedUnknown,
     SolverTimedOut,
+    WitnessFound,
     WitnessValue,
-    QuantifiedVariableAssignment,
 )
 
+from vehicle_gui.verification.evidence import Evidence, Witness
 from vehicle_gui.verification.PropertyResult import PropertyResult
 from vehicle_gui.verification.QueryRun import QueryRun
 from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status
-from vehicle_gui.verification.witness import Witness
 
 _FAILURES = {cls.__name__: cls for cls in (SolverFailed, SolverTimedOut, SolverReturnedUnknown, SolverAssignmentInvalid)}
 
@@ -36,7 +41,7 @@ def result_to_json(address: PropertyAddress, result: PropertyResult) -> dict[str
         "solver": result.solver,
         "timeout": result.timeout,
         "duration": result.duration,
-        "witness": _witness_to_json(result.witness),
+        "evidence": [_evidence_to_json(part) for part in result.evidence],
         "failure": _failure_to_json(result.failure),
         "total_queries": result.total_queries,
         "queries": {str(query): _query_to_json(run) for query, run in result.queries.items()},
@@ -50,35 +55,74 @@ def result_from_json(data: dict[str, Any]) -> tuple[PropertyAddress, PropertyRes
     :raises KeyError, ValueError, TypeError: if the data isn't a result written by `result_to_json`.
     """
     address = PropertyAddress(str(data["property"]), tuple(int(index) for index in data["indices"]))
+    status = Status[data["status"]]
+    queries = {int(query): _query_from_json(run) for query, run in data["queries"].items()}
+    if "evidence" in data:
+        evidence = tuple(_evidence_from_json(part, address) for part in data["evidence"])
+    else:
+        evidence = _evidence_from_witness_json(data["witness"], address, status, queries)
     result = PropertyResult(
-        status=Status[data["status"]],
+        status=status,
         solver=str(data["solver"]),
         timeout=data["timeout"],
         duration=data["duration"],
-        witness=_witness_from_json(data["witness"]),
+        evidence=evidence,
         failure=_failure_from_json(data["failure"]),
         # Not in results saved by earlier versions.
         total_queries=data.get("total_queries"),
-        queries={int(query): _query_from_json(run) for query, run in data["queries"].items()},
+        queries=queries,
         skipped={int(query) for query in data.get("skipped", [])},
         inputs=RunInputs.from_json(data["inputs"]) if data["inputs"] is not None else None,
     )
     return address, result
 
 
-# Witnesses
+# Evidence
 
-def _witness_to_json(witness: Optional[Witness]) -> Optional[dict[str, Any]]:
-    if witness is None:
-        return None
+def _evidence_to_json(part: Evidence) -> dict[str, Any]:
+    if isinstance(part, (WitnessFound, CounterexampleFound)):
+        return {"kind": type(part).__name__, "query": part.query.queryID, "variables": _witness_to_json(part.variables)}
+    return {
+        "kind": type(part).__name__,
+        "queries": [query.queryID for query in part.queries],
+        "variables": list(part.variables),
+    }
+
+
+def _evidence_from_json(data: dict[str, Any], address: PropertyAddress) -> Evidence:
+    kind = data["kind"]
+    if kind in ("WitnessFound", "CounterexampleFound"):
+        found = WitnessFound if kind == "WitnessFound" else CounterexampleFound
+        return found(QueryAddress(int(data["query"]), address), _witness_from_json(data["variables"]))
+    proof = {"NoCounterexampleExists": NoCounterexampleExists, "NoWitnessExists": NoWitnessExists}[kind]
+    return proof(
+        tuple(QueryAddress(int(query), address) for query in data["queries"]),
+        tuple(str(name) for name in data["variables"]),
+    )
+
+
+def _evidence_from_witness_json(
+    data: Optional[dict[str, Any]], address: PropertyAddress, status: Status, queries: dict[int, QueryRun]
+) -> tuple[Evidence, ...]:
+    """
+    The evidence in a result saved by an earlier version, which kept only the
+    values from the last satisfiable query: a witness if the property holds,
+    otherwise a counter-example. Without that query, the values are dropped.
+    """
+    satisfiable = [query for query, run in queries.items() if run.satisfiable]
+    if data is None or not satisfiable:
+        return ()
+    found = WitnessFound if status is Status.HOLDS else CounterexampleFound
+    return (found(QueryAddress(max(satisfiable), address), _witness_from_json(data)),)
+
+
+def _witness_to_json(witness: Witness) -> dict[str, Any]:
     return {
         name: {"type": variable.type_name, "value": _value_to_json(variable.value)} for name, variable in witness.items()
     }
 
 
-def _witness_from_json(data: Optional[dict[str, Any]]) -> Optional[Witness]:
-    if data is None:
-        return None
+def _witness_from_json(data: dict[str, Any]) -> Witness:
     return {name: _variable_from_json(variable) for name, variable in data.items()}
 
 

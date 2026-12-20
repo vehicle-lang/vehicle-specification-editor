@@ -44,14 +44,16 @@ class MainWindow(QMainWindow):
     It only puts the parts together; each part does its own work.
     """
 
+    DEFAULT_WIDTH, DEFAULT_HEIGHT = 1366, 768
+
     def __init__(self, recent: RecentSpecs | None = None):
         super().__init__()
         self.setWindowTitle("Vehicle")
-        self.resize(1366, 768)
+        self.resize(self.DEFAULT_WIDTH, self.DEFAULT_HEIGHT)
 
         self._recent = recent or RecentSpecs()
         self._model = SpecificationModel()
-        self._renderers = RendererRegistry(RENDERERS_DIR)
+        self._renderers = RendererRegistry(RENDERERS_DIR, self)
         self.resources = SpecResources(self._model, self._renderers, self)
         self._resolved = ResolvedSummary(self._model, self.resources, self)
         self.spec_view = SpecificationView(self._model, self.resources, self._resolved)
@@ -59,7 +61,7 @@ class MainWindow(QMainWindow):
         self._store = ResultsStore(self._results, self)
         self._runner = VerificationRunner(self)
         self._markers = ResultMarkers(self._results, self.spec_view, self)
-        self._verify_page = VerifyPage(self._results, WitnessRendering(self.resources, self._renderers, self))
+        self._verify_page = VerifyPage(self._results, WitnessRendering(self.resources, self))
         self._run_buttons = self._verify_page.run_buttons
         self.files = SpecFiles(self, self.spec_view.editor, self._model, self._recent)
         self._language_client = LanguageClient(parent=self)
@@ -97,7 +99,7 @@ class MainWindow(QMainWindow):
         self._show_start_screen()
         self._language_client.start()
         if self._renderers.load_errors:
-            self._status.showMessage(self._renderers.load_errors[0])
+            self._status.showMessage(str(self._renderers.load_errors[0]))
 
     # Layout
 

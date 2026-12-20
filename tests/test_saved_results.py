@@ -7,7 +7,15 @@ import pytest
 from vehicle_lang.common.compiler._haskell.data import DenseTensor
 from vehicle_lang.common.compiler._haskell.provenance import Provenance
 from vehicle_lang.common.compiler.list import PropertySummary
-from vehicle_lang.verification import PropertyAddress, QuantifiedVariableAssignment, SolverFailed, SolverTimedOut
+from vehicle_lang.verification import (
+    CounterexampleFound,
+    NoWitnessExists,
+    PropertyAddress,
+    QuantifiedVariableAssignment,
+    QueryAddress,
+    SolverFailed,
+    SolverTimedOut,
+)
 
 from vehicle_gui.project.ResourceChoices import ResourceChoices
 from vehicle_gui.project.SpecProject import SpecProject
@@ -21,6 +29,7 @@ from vehicle_gui.verification.Status import Status
 from vehicle_gui.verification.VerificationResults import VerificationResults, scalar_address
 from vehicle_gui.verification.wording import results_summary
 
+P = scalar_address("p")
 INPUTS = RunInputs.of("@property p : Bool", ResourceChoices(parameters={"eps": "0.1"}))
 
 
@@ -41,10 +50,13 @@ def _failing() -> PropertyResult:
         solver="Marabou",
         timeout=60,
         duration=1.5,
-        witness={
-            "x": QuantifiedVariableAssignment("Input", DenseTensor((2,), (Fraction(1, 3), Fraction(-2)))),
-            "r": QuantifiedVariableAssignment("Pair", {"a": DenseTensor((), (Fraction(5),))}),
-        },
+        evidence=(
+            CounterexampleFound(QueryAddress(2, P), {
+                "x": QuantifiedVariableAssignment("Input", DenseTensor((2,), (Fraction(1, 3), Fraction(-2)))),
+                "r": QuantifiedVariableAssignment("Pair", {"a": DenseTensor((), (Fraction(5),))}),
+            }),
+            NoWitnessExists((QueryAddress(1, P),), ("y",)),
+        ),
         total_queries=3,
         queries={
             1: QueryRun(duration=0.5, satisfiable=False),
@@ -73,7 +85,7 @@ def test_results_are_written_and_read_back_unchanged() -> None:
     ]:
         read_address, read = result_from_json(result_to_json(address, result))
         assert read_address == address
-        assert read.status is result.status and read.witness == result.witness
+        assert read.status is result.status and read.evidence == result.evidence
         assert read.failure == result.failure and read.inputs == result.inputs
         assert read.elapsed() == result.duration
         assert read.total_queries == result.total_queries and read.skipped == result.skipped
@@ -82,12 +94,24 @@ def test_results_are_written_and_read_back_unchanged() -> None:
         }
 
 
-def test_witnesses_saved_without_their_types_are_read_with_the_type_of_their_shape() -> None:
-    data = result_to_json(scalar_address("p"), _failing())
-    data["witness"] = {"x": {"shape": [2], "values": ["1/3", "-2"]}, "s": {"shape": [], "values": ["1"]}}
-    del data["skipped"], data["total_queries"]
+def test_a_witness_saved_by_an_earlier_version_is_read_as_evidence_from_the_last_satisfiable_query() -> None:
+    data = result_to_json(P, _failing())
+    data["witness"] = {"x": {"type": "Input", "value": {"shape": [2], "values": ["1/3", "-2"]}}}
+    del data["evidence"]
     _, read = result_from_json(data)
-    assert {name: variable.type_name for name, variable in read.witness.items()} == {
+    assert read.evidence == (CounterexampleFound(QueryAddress(2, P), {"x": _failing().evidence[0].variables["x"]}),)
+
+    data["queries"] = {}
+    _, read = result_from_json(data)
+    assert read.evidence == ()
+
+
+def test_witnesses_saved_without_their_types_are_read_with_the_type_of_their_shape() -> None:
+    data = result_to_json(P, _failing())
+    data["witness"] = {"x": {"shape": [2], "values": ["1/3", "-2"]}, "s": {"shape": [], "values": ["1"]}}
+    del data["evidence"], data["skipped"], data["total_queries"]
+    _, read = result_from_json(data)
+    assert {name: variable.type_name for name, variable in read.evidence[0].variables.items()} == {
         "x": "Tensor Real [2]",
         "s": "Real",
     }
@@ -110,7 +134,7 @@ def test_results_come_back_when_a_specification_is_opened_again(tmp_path: Path) 
     store.open(project)
     results.set_properties([_property("p"), _property("q"), _property("robust", dimensions=[4])])
     assert results.status(scalar_address("p")) is Status.FAILS
-    assert results.result(scalar_address("p")).witness == _failing().witness
+    assert results.result(scalar_address("p")).evidence == _failing().evidence
     assert results.status(PropertyAddress("robust", (1,))) is Status.HOLDS
     assert len(results.sub_properties("robust")) == 4
 

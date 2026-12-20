@@ -18,10 +18,20 @@ class VerifySettings:
     solver_args: tuple[str, ...] = ()
     """Extra arguments passed to the solver as written."""
 
+    def solver_missing(self) -> bool:
+        """Whether a solver was chosen but is no longer there, e.g. since uninstalled."""
+        return self.solver is not None and not self.solver.is_file()
+
+    def ready(self) -> bool:
+        """Whether there is a solver to verify with."""
+        return self.solver is not None and not self.solver_missing()
+
     def summary(self) -> str:
         """One line describing the settings, e.g. "Marabou · 120 s limit"."""
         if self.solver is None:
             return "Choose a solver"
+        if self.solver_missing():
+            return f"{self.solver.name} isn't at {self.solver.parent} any more: choose a solver"
         limit = f"{self.timeout} s limit" if self.timeout is not None else "no time limit"
         return f"{self.solver.name} · {limit}"
 

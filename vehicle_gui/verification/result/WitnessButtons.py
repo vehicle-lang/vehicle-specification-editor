@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QPushButton,
 
 from vehicle_gui.error_handling import show_user_error
 from vehicle_gui.renderers.values import witness_json, witness_text
-from vehicle_gui.verification.witness import Witness
+from vehicle_gui.verification.evidence import Witness
 
 
 class WitnessButtons(QWidget):

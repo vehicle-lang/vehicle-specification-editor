@@ -7,7 +7,7 @@ from vehicle_lang.verification import QueryFailure
 from vehicle_gui.verification.QueryRun import QueryRun
 from vehicle_gui.verification.RunInputs import RunInputs
 from vehicle_gui.verification.Status import Status
-from vehicle_gui.verification.witness import Witness
+from vehicle_gui.verification.evidence import Evidence
 
 
 @dataclass
@@ -19,7 +19,8 @@ class PropertyResult:
     timeout: Optional[int] = None  # The time limit for each solver call, in seconds.
     started: Optional[float] = None  # When it started, as `time.time()`.
     duration: Optional[float] = None  # How long it took, in seconds, once finished.
-    witness: Optional[Witness] = None  # A counter-example if it fails; for an `exists`, why it holds.
+    # Why it holds or fails: one part per top-level quantifier, all needed together. Empty if decided without the solver.
+    evidence: tuple[Evidence, ...] = ()
     failure: Optional[QueryFailure] = None  # Why the solver couldn't decide it.
     total_queries: Optional[int] = None  # How many queries it has, once it has started.
     queries: dict[int, QueryRun] = field(default_factory=dict)  # The queries the solver was given, by number.

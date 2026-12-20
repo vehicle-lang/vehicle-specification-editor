@@ -13,6 +13,7 @@ from vehicle_gui.verification.details.QueryPlans import QueryPlans
 from vehicle_gui.verification.details.QueryStatus import QueryStatus, query_status
 from vehicle_gui.verification.details.QueryTreeView import QueryTreeView
 from vehicle_gui.verification.details.tree_items import NodeKey
+from vehicle_gui.verification.evidence import values
 from vehicle_gui.verification.PropertyResult import PropertyResult
 from vehicle_gui.verification.Status import Status
 from vehicle_gui.verification.VerificationResults import VerificationResults, display_name
@@ -197,7 +198,4 @@ def _node_at(tree: Optional[PlanNode], path: tuple[int, ...]) -> Optional[PlanNo
 
 def _is_counter_example(result: PropertyResult, query_id: int) -> bool:
     """Whether the query's answer is the one the Result tab shows, in the specification's variables."""
-    if result.witness is None:
-        return False
-    satisfiable = [query for query, run in result.queries.items() if run.satisfiable]
-    return bool(satisfiable) and query_id == max(satisfiable)
+    return any(values(part) is not None and part.query.queryID == query_id for part in result.evidence)

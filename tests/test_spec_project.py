@@ -59,10 +59,13 @@ def test_copy_to_takes_settings_and_cache(tmp_path: Path) -> None:
     assert copy.directory != original.directory
 
 
-def test_summary() -> None:
+def test_summary(tmp_path: Path) -> None:
+    solver = tmp_path / "Marabou"
+    solver.write_text("")
     assert VerifySettings().summary() == "Choose a solver"
-    assert VerifySettings(solver=Path("/x/Marabou"), timeout=120).summary() == "Marabou · 120 s limit"
-    assert VerifySettings(solver=Path("/x/Marabou")).summary() == "Marabou · no time limit"
+    assert VerifySettings(solver=solver, timeout=120).summary() == "Marabou · 120 s limit"
+    assert VerifySettings(solver=solver).summary() == "Marabou · no time limit"
+    assert VerifySettings(solver=Path("/x/Marabou")).summary() == "Marabou isn't at /x any more: choose a solver"
 
 
 def test_resource_choices_round_trip_alongside_verify_settings(tmp_path: Path) -> None:

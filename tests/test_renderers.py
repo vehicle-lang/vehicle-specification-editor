@@ -45,7 +45,7 @@ def test_a_witness_variable_is_drawn_with_the_renderer_chosen_for_its_type(tmp_p
     path = FIXTURES / "mnist-robustness.vcl"
     model.set_specification_path(path)
     model.set_summary(list_entities(path))
-    rendering = WitnessRendering(resources, registry)
+    rendering = WitnessRendering(resources)
 
     resources.set_renderer("Image", "Grayscale Image")
     image = rendering.look("Image")
@@ -73,8 +73,12 @@ def test_user_renderers_are_loaded_and_a_broken_file_is_skipped(tmp_path: Path) 
     (tmp_path / "broken.py").write_text("raise ValueError('oops')\n")
     registry = RendererRegistry(tmp_path)
     assert registry.names_for("Real") == ["Text", "Mine"]
+    assert [option.custom for option in registry.options_for("Real")[:1]] == [False]
+    assert [option.custom for option in registry.options_for("Real") if option.name == "Mine"] == [True]
     assert registry.names_for("Tensor Real [28, 28]") == ["Text", "Grayscale Image"]
-    assert len(registry.load_errors) == 1 and "broken.py" in registry.load_errors[0]
+    [error] = registry.load_errors
+    assert (error.file, error.reason) == (tmp_path / "broken.py", "oops")
+    assert str(error) == f"Couldn't load the renderers in {tmp_path / 'broken.py'}: oops"
     assert type(registry.create("Missing")).__name__ == "TextRenderer"
 
 
@@ -136,8 +140,7 @@ def test_the_renderer_menu_puts_those_that_cannot_draw_the_type_in_a_sub_menu() 
         RendererOption("Text"),
         RendererOption("Grayscale Image"),
         RendererOption("Logits", unavailable="Needs a vector"),
-    ])
-    menu.set_current("Grayscale Image")
+    ], "Grayscale Image")
     assert [(a.text(), a.isChecked()) for a in menu.available_actions] == [("Text", False), ("Grayscale Image", True)]
     assert menu.unavailable_menu is not None and menu.unavailable_menu.title() == f"{RendererMenu.UNAVAILABLE_TITLE} (1)"
     assert len(menu.unavailable_menu.actions()) == 1 and not menu.unavailable_menu.actions()[0].isEnabled()
@@ -146,4 +149,20 @@ def test_the_renderer_menu_puts_those_that_cannot_draw_the_type_in_a_sub_menu() 
     menu.renderer_chosen.connect(chosen.append)
     menu.available_actions[0].trigger()
     assert chosen == ["Text"]
-    assert RendererMenu([RendererOption("Text")]).unavailable_menu is None
+
+    # The user's own renderers, and the item to create one, in a sub-menu of their own.
+    menu = RendererMenu([RendererOption("Text"), RendererOption("Pendulum", custom=True)], "Pendulum")
+    assert menu.unavailable_menu is None
+    assert [a.text() for a in menu.actions() if not a.isSeparator()] == ["Text", RendererMenu.CUSTOM_TITLE]
+    custom = [a for a in menu.custom_menu.actions() if not a.isSeparator()]
+    assert [(a.text(), a.isChecked()) for a in custom] == [
+        ("Pendulum", True), (RendererMenu.CREATE_TITLE, False), (RendererMenu.MANAGE_TITLE, False)
+    ]
+    assert [a.text() for a in menu.available_actions] == ["Text", "Pendulum"]
+    created = []
+    menu.create_requested.connect(lambda: created.append(True))
+    managed = []
+    menu.manage_requested.connect(lambda: managed.append(True))
+    custom[-2].trigger()
+    custom[-1].trigger()
+    assert created == [True] and managed == [True]

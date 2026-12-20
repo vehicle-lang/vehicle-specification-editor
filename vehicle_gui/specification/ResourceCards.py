@@ -15,7 +15,7 @@ from vehicle_gui.components.declaration_field import DECLARATION_SPACING, declar
 from vehicle_gui.specification import resource_help
 from vehicle_gui.specification.FileField import FileField
 from vehicle_gui.specification.ParameterField import ParameterField
-from vehicle_gui.specification.RendererField import RendererField
+from vehicle_gui.components.RendererField import RendererField
 from vehicle_gui.specification.SpecResources import SpecResources
 
 Problems = Callable[[str], tuple[VehicleUserError, ...]]
@@ -83,7 +83,7 @@ class RenderersCard(Card):
         self._resources = resources
         self._fields: dict[str, tuple[TypeSummary, RendererField]] = {}
         for type_ in types:
-            field = RendererField(resources.renderer_options(type_.typeText))
+            field = RendererField(resources.renderers, type_.name, type_.typeText)
             field.renderer_chosen.connect(lambda text, name=type_.name: resources.set_renderer(name, text))
             self.body.addLayout(declaration_field(type_.name, type_.typeText, field))
             self._fields[type_.name] = (type_, field)

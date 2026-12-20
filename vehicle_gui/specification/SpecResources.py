@@ -8,7 +8,6 @@ from vehicle_gui.project.ResourceChoices import ParameterValue, ResourceChoices
 from vehicle_gui.project.SpecProject import SpecProject
 from vehicle_gui.specification.ResourceInputsModel import ResourceInputsModel
 from vehicle_gui.specification.SpecificationModel import SpecificationModel
-from vehicle_gui.renderers.RendererOption import RendererOption
 from vehicle_gui.renderers.RendererRegistry import RendererRegistry
 
 
@@ -31,6 +30,7 @@ class SpecResources(QObject):
         self._choices = ResourceChoices()
         self._renderers = renderers
 
+        renderers.changed.connect(self.changed)
         model.signals.specification_path_changed.connect(self._on_path_changed)
         model.signals.summary_changed.connect(self._on_summary_changed)
 
@@ -47,13 +47,14 @@ class SpecResources(QObject):
         path = self._model.get_specification_path()
         return path.parent if path is not None else None
 
+    @property
+    def renderers(self) -> RendererRegistry:
+        """Every renderer there is, to choose from for the types."""
+        return self._renderers
+
     def renderers_for(self, type_text: str) -> list[str]:
         """The names of the renderers that can draw values of the type."""
         return self._renderers.names_for(type_text)
-
-    def renderer_options(self, type_text: str) -> list[RendererOption]:
-        """Every renderer, with why it can't draw values of the type if it can't."""
-        return self._renderers.options_for(type_text)
 
     # The choices
 
