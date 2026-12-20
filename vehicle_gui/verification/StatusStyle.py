@@ -1,5 +1,6 @@
 """How each status is drawn: its colours, and the round icon used in lists."""
 
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -37,6 +38,12 @@ _ICON_GLYPH_COLOURS = {
 STALE_OPACITY = 0.35
 """How opaque the icon of a result that may be out of date is, inside an outline of its colour."""
 
+SPIN_PERIOD = 1.2
+"""Seconds for the blue part of the verifying ring to go round once."""
+
+SPIN_FRAME_MS = 33
+"""How often, in milliseconds, to repaint a verifying icon so that it turns smoothly."""
+
 
 def paint_status_icon(painter: QPainter, rect: QRectF, status: Status, stale: bool = False) -> None:
     """
@@ -44,6 +51,8 @@ def paint_status_icon(painter: QPainter, rect: QRectF, status: Status, stale: bo
     property, a part-blue ring while verifying, a dashed ring while waiting,
     and a plain ring if not checked. A result that may be out of date is
     drawn faded, inside an outline of its colour, as the editor marks it.
+    The blue part of the verifying ring is placed by the clock, so that every
+    one on screen turns together: repaint it every `SPIN_FRAME_MS` to animate it.
     """
     if not stale or STATUS_COLOURS[status].glyph is None:
         _paint_icon(painter, rect, status)
@@ -85,7 +94,9 @@ def _paint_icon(painter: QPainter, rect: QRectF, status: Status) -> None:
             painter.setPen(QPen(QColor(Colors.RUNNING_TRACK), 2))
             painter.drawEllipse(ring)
             painter.setPen(QPen(QColor(Colors.ACCENT), 2))
-            painter.drawArc(ring, 90 * 16, -90 * 16)
+            turn = time.monotonic() / SPIN_PERIOD % 1.0  # Clockwise, from twelve o'clock.
+            start = 90 - 360 * turn  # Qt's angles run anticlockwise from three o'clock.
+            painter.drawArc(ring, round(start * 16), -90 * 16)
         else:
             pen = QPen(QColor(colours.accent), 1.5)
             if status is Status.QUEUED:

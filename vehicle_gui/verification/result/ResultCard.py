@@ -1,9 +1,8 @@
-from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QPainter, QPixmap
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from vehicle_gui.verification.Status import Status
-from vehicle_gui.verification.StatusStyle import paint_status_icon
+from vehicle_gui.verification.StatusBadge import StatusBadge
 
 
 class ResultCard(QFrame):
@@ -57,7 +56,7 @@ class CentredMessage(QWidget):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self._badge = QLabel()
+        self._badge = StatusBadge(self.BADGE)
         self.heading = QLabel()
         self.heading.setObjectName("ResultHeading")
         self.heading.setTextFormat(Qt.TextFormat.RichText)
@@ -91,14 +90,7 @@ class CentredMessage(QWidget):
         self.layout_.addStretch()
 
     def show_badge(self, status: Status) -> None:
-        ratio = self.devicePixelRatioF() or 1.0
-        pixmap = QPixmap(int(self.BADGE * ratio), int(self.BADGE * ratio))
-        pixmap.setDevicePixelRatio(ratio)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pixmap)
-        paint_status_icon(painter, QRectF(1, 1, self.BADGE - 2, self.BADGE - 2), status)
-        painter.end()
-        self._badge.setPixmap(pixmap)
+        self._badge.set_status(status)
 
     def add_button(self, text: str, primary: bool = False) -> QPushButton:
         button = QPushButton(text)

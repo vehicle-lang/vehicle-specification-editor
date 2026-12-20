@@ -10,6 +10,7 @@ from vehicle_gui.verification.PropertyListModel import ADDRESS_ROLE, PropertyLis
 from vehicle_gui.verification.PropertyRowDelegate import PropertyRowDelegate
 from vehicle_gui.verification.RunButtons import RunButtons
 from vehicle_gui.verification.Status import Status
+from vehicle_gui.verification.StatusStyle import SPIN_FRAME_MS
 from vehicle_gui.verification.ProgressSummary import ProgressSummary
 from vehicle_gui.verification.VerificationResults import VerificationResults, scalar_address
 
@@ -61,9 +62,9 @@ class PropertyList(QFrame):
         self._tree.collapsed.connect(lambda index: self._expanded.discard(index.data(ADDRESS_ROLE).propertyName))
         self._model.modelReset.connect(self._restore_view)
 
-        # Redraws times while properties are being verified.
+        # Redraws times, and turns the verifying rings, while properties are being verified.
         self._ticker = QTimer(self)
-        self._ticker.setInterval(1000)
+        self._ticker.setInterval(SPIN_FRAME_MS)
         self._ticker.timeout.connect(self._tree.viewport().update)
 
         layout = QVBoxLayout(self)
@@ -147,7 +148,8 @@ class PropertyList(QFrame):
         for filter_ in Filter:
             self._filters.set_count(filter_, sum(number for status, number in counts.items() if filter_.accepts(status)))
         if self._results.running:
-            self._ticker.start()
+            if not self._ticker.isActive():  # Restarting it on every change could keep it from ever firing.
+                self._ticker.start()
         else:
             self._ticker.stop()
 

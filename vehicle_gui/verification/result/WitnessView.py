@@ -11,6 +11,9 @@ from vehicle_gui.theme.stylesheet import clear_layout, mono_font
 from vehicle_gui.verification.WitnessRendering import VariableLook, WitnessRendering
 from vehicle_gui.verification.evidence import Witness
 
+RENDERER_FIELD_MIN_WIDTH = 180
+"""So that the renderer drop-down isn't squeezed to the width of a short renderer name."""
+
 
 class WitnessView(QWidget):
     """The values of a property's quantified variables, one box per variable, each drawn by its renderer."""
@@ -44,6 +47,7 @@ class WitnessView(QWidget):
         renderer.render(data)
         chooser = RendererField(self._rendering.registry, look.type_name, look.type_text, data)
         chooser.set_current(look.renderer)
+        chooser.setMinimumWidth(RENDERER_FIELD_MIN_WIDTH)
         chooser.setToolTip(f"Drawn with the {look.renderer} renderer chosen for {look.type_name}")
         chooser.renderer_chosen.connect(lambda chosen: self._rendering.choose_renderer(look, chosen))
         return _VariableBox(DeclarationHeading(name, look.type_name), chooser, renderer.widget)

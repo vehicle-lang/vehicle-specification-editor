@@ -7,7 +7,7 @@ from vehicle_gui.verification.Status import Status
 
 
 class Filter(Enum):
-    ALL = "All"
+    ALL = "Total"
     FAILS = "Fail"
     HOLDS = "Hold"
     OTHER = "Unknown"

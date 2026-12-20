@@ -1,11 +1,12 @@
 from PyQt6.QtWidgets import QPlainTextEdit, QWidget
 
+from vehicle_gui.components.NumberedTextEdit import NumberedTextEdit
 from vehicle_gui.theme.stylesheet import CODE_FONT_SIZE, mono_font
 from vehicle_gui.training.PythonHighlighter import PythonHighlighter
 
 
-class PythonView(QPlainTextEdit):
-    """Python source, coloured, to read and copy but not to edit."""
+class PythonView(NumberedTextEdit):
+    """Python source, coloured and with its lines numbered, to read and copy but not to edit."""
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)

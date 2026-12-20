@@ -1,6 +1,6 @@
 from typing import Optional
 
-from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QMouseEvent, QPainter, QResizeEvent, QWheelEvent
 from PyQt6.QtWidgets import QFrame, QGraphicsItem, QGraphicsScene, QGraphicsView, QHBoxLayout, QPushButton, QWidget
 
@@ -8,6 +8,8 @@ from vehicle_gui.theme.Colors import Colors
 from vehicle_gui.verification.details.plan_tree import PlanNode
 from vehicle_gui.verification.details.tree_items import BoxItem, EdgesItem, NodeKey, QueryBlockItem, TreeState, items_for
 from vehicle_gui.verification.details.tree_layout import QueryBlock, lay_out
+from vehicle_gui.verification.Status import Status
+from vehicle_gui.verification.StatusStyle import SPIN_FRAME_MS
 
 
 class QueryTreeView(QGraphicsView):
@@ -42,6 +44,10 @@ class QueryTreeView(QGraphicsView):
         self._bounds = QRectF()
         # Whether the tree is still as zoomed to fit, so is fitted again when the view is resized.
         self._fitted = False
+        # Turns the property's verifying ring.
+        self._ticker = QTimer(self)
+        self._ticker.setInterval(SPIN_FRAME_MS)
+        self._ticker.timeout.connect(self._tick)
 
         self._zoom = _ZoomButtons(self)
         self._zoom.zoom_in.clicked.connect(lambda: self._zoom_by(self.ZOOM_STEP, centred=True))
@@ -50,6 +56,8 @@ class QueryTreeView(QGraphicsView):
 
     def show_tree(self, tree: Optional[PlanNode], state: TreeState) -> None:
         """Draws the tree, unless it is already drawn, in which case it is only repainted."""
+        if self._is_verifying(state) and not self._ticker.isActive():
+            self._ticker.start()
         if tree == self._tree and state is self._state and self._block_sizes == self._measure_blocks():
             self.viewport().update()
             return
@@ -119,6 +127,16 @@ class QueryTreeView(QGraphicsView):
                 painter.drawEllipse(QPointF(x, y), radius, radius)
                 x += spacing
             y += spacing
+
+    def _tick(self) -> None:
+        if self._is_verifying(self._state):
+            self.viewport().update()
+        else:
+            self._ticker.stop()
+
+    @staticmethod
+    def _is_verifying(state: Optional[TreeState]) -> bool:
+        return state is not None and state.property_status is Status.VERIFYING
 
     # Zooming
 
