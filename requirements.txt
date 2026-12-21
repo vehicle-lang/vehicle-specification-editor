@@ -4,3 +4,4 @@ PyQt6_sip==13.10.0
 idx2numpy==1.2.3
 vehicle_lang==0.21.0
 pygls==3.0.0
+pygments==2.20.0

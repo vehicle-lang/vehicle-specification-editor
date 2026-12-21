@@ -97,6 +97,13 @@ class SpecProject:
     def save_training_logic(self, choice: LogicChoice) -> None:
         self._save_section("trainingLogic", choice.to_json())
 
+    def load_itp_target(self) -> str | None:
+        """The name of the theorem prover last chosen on the ITP page, if any."""
+        return self._load_section("itp").get("target")
+
+    def save_itp_target(self, name: str) -> None:
+        self._save_section("itp", {"target": name})
+
     def _load_section(self, name: str) -> dict:
         return self._load_settings().get(name, {})
 

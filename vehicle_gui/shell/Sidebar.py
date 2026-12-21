@@ -12,9 +12,10 @@ class Page(Enum):
     SPEC = "Spec"
     TRAINING = "Training"
     VERIFY = "Verify"
+    ITP = "ITP"
 
 
-_PAGE_ICONS = {Page.SPEC: "document", Page.VERIFY: "verify", Page.TRAINING: "training"}
+_PAGE_ICONS = {Page.SPEC: "document", Page.VERIFY: "verify", Page.TRAINING: "training", Page.ITP: "itp"}
 
 
 class Sidebar(QFrame):

@@ -9,12 +9,13 @@ from vehicle_gui.verification.wording import format_seconds
 
 
 class LoadingMessage(CentredMessage):
-    """That the loss function is being generated, and for how long so far, as the Verify page shows a run."""
+    """That source is being generated, and for how long so far, as the Verify page shows a run."""
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, heading: str, text: str, parent: QWidget | None = None):
         super().__init__(parent)
+        self._heading = heading
         self.show_badge(Status.VERIFYING)
-        self.text.setText("Vehicle is compiling the specification's properties into a loss function.")
+        self.text.setText(text)
         progress = QProgressBar()
         progress.setObjectName("RunningProgress")  # The Verify page's.
         progress.setTextVisible(False)
@@ -39,4 +40,4 @@ class LoadingMessage(CentredMessage):
 
     def _show_elapsed(self) -> None:
         elapsed = format_seconds(time.monotonic() - self._started)
-        self.heading.setText(f"Generating the loss function · {elapsed} elapsed")
+        self.heading.setText(f"{self._heading} · {elapsed} elapsed")

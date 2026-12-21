@@ -7,8 +7,9 @@ import pytest
 import vehicle_lang.common.compiler.list as vcl
 
 from vehicle_gui.project.LogicChoice import LogicChoice
-from vehicle_gui.training.LossCache import LossCache, LossResult
-from vehicle_gui.training.LossKey import LossKey
+from vehicle_gui.generated.SourceCache import SourceCache, SourceResult
+from vehicle_gui.generated.SourceKey import SourceKey
+from vehicle_gui.training.TrainingPage import GENERATE_LOSS
 from vehicle_gui.training.loss_source import loss_source, parameter_value
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -59,22 +60,22 @@ def test_values_are_read_as_booleans_or_exact_numbers() -> None:
 def test_the_key_follows_the_saved_text_logic_and_values(tmp_path) -> None:
     spec = tmp_path / "spec.vcl"
     spec.write_text("a")
-    first = LossKey.of(spec, "DL2Loss", {})
+    first = SourceKey.of(GENERATE_LOSS, spec, ["DL2Loss"])
     spec.write_text("b")
-    assert LossKey.of(spec, "DL2Loss", {}) != first
+    assert SourceKey.of(GENERATE_LOSS, spec, ["DL2Loss"]) != first
     spec.write_text("a")
-    assert LossKey.of(spec, "DL2Loss", {}) == first
-    assert LossKey.of(spec, "QLLAdditive", {}) != first
-    assert LossKey.of(spec, "DL2Loss", {"p": "1"}) != first
+    assert SourceKey.of(GENERATE_LOSS, spec, ["DL2Loss"]) == first
+    assert SourceKey.of(GENERATE_LOSS, spec, ["QLLAdditive"]) != first
+    assert SourceKey.of(GENERATE_LOSS, spec, ["DL2Loss", "p=1"]) != first
 
 
 def test_the_cache_forgets_the_least_recently_used(tmp_path) -> None:
-    keys = [LossKey(tmp_path, str(i), "DL2Loss") for i in range(3)]
-    cache = LossCache(limit=2)
-    cache.put(keys[0], LossResult(source="0"))
-    cache.put(keys[1], LossResult(source="1"))
+    keys = [SourceKey(GENERATE_LOSS, tmp_path, str(i), ("DL2Loss",)) for i in range(3)]
+    cache = SourceCache(limit=2)
+    cache.put(keys[0], SourceResult(source="0"))
+    cache.put(keys[1], SourceResult(source="1"))
     assert cache.get(keys[0]) is not None  # Now the most recently used.
-    cache.put(keys[2], LossResult(source="2"))
+    cache.put(keys[2], SourceResult(source="2"))
     assert cache.get(keys[1]) is None
     assert cache.get(keys[0]).source == "0" and cache.get(keys[2]).source == "2"
 

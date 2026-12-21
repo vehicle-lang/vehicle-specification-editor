@@ -23,6 +23,7 @@ from vehicle_gui.specification.ServerDocument import ServerDocument
 from vehicle_gui.specification.ResolvedSummary import ResolvedSummary
 from vehicle_gui.specification.SpecResources import SpecResources
 from vehicle_gui.error_handling import show_failure
+from vehicle_gui.itp.ItpPage import ItpPage
 from vehicle_gui.training.TrainingPage import TrainingPage
 from vehicle_gui.verification.CurrentInputs import CurrentInputs
 from vehicle_gui.verification.ResultMarkers import ResultMarkers
@@ -40,7 +41,7 @@ from vehicle_gui.verification.VerifyPage import VerifyPage
 class MainWindow(QMainWindow):
     """
     The application window: the start screen until a specification is open,
-    then the workspace of sidebar, toolbar and the Spec, Training and Verify pages.
+    then the workspace of sidebar, toolbar and the Spec, Training, Verify and ITP pages.
     It only puts the parts together; each part does its own work.
     """
 
@@ -80,10 +81,12 @@ class MainWindow(QMainWindow):
         self._status = StatusBar()
 
         self._training_page = TrainingPage()
+        self._itp_page = ItpPage()
         self._page_widgets: dict[Page, QWidget] = {
             Page.SPEC: self.spec_view,
             Page.TRAINING: self._training_page,
             Page.VERIFY: self._verify_page,
+            Page.ITP: self._itp_page,
         }
         self._pages = QStackedWidget()
         for widget in self._page_widgets.values():
@@ -149,6 +152,7 @@ class MainWindow(QMainWindow):
 
         self._sidebar.page_selected.connect(self._show_page)
         self._training_page.logic_choice_changed.connect(self._save_training_logic)
+        self._itp_page.target_changed.connect(self._save_itp_target)
         self._sidebar.settings_clicked.connect(self._edit_settings_from_sidebar)
         self._run_buttons.verify.triggered.connect(self._launcher.verify_all)
         self._run_buttons.verify.settings_requested.connect(self._launcher.edit_settings)
@@ -215,6 +219,7 @@ class MainWindow(QMainWindow):
         self._results.set_current_inputs(self._inputs.current())
         self._verify_page.set_cache(project.cache_dir if project is not None else None)
         self._training_page.show_logic_choice(project.load_training_logic() if project is not None else LogicChoice())
+        self._itp_page.show_target(project.load_itp_target() if project is not None else None)
         self._switcher.set_current_spec(path)
         self.setWindowTitle(f"{path.name} – Vehicle" if path else "Vehicle")
         self._show_verify_settings(self._launcher.settings())
@@ -225,9 +230,15 @@ class MainWindow(QMainWindow):
         if project is not None:
             project.save_training_logic(choice)
 
+    def _save_itp_target(self, name: str) -> None:
+        project = self._model.get_project()
+        if project is not None:
+            project.save_itp_target(name)
+
     def _on_summary_changed(self, summary) -> None:
         self._verify_page.show_specification(self._model.get_specification_path(), summary)
         self._training_page.show_specification(self._model.get_specification_path(), summary)
+        self._itp_page.show_specification(self._model.get_specification_path(), summary)
 
     def _on_properties_changed(self, properties: list) -> None:
         if self._model.summary is not None:
@@ -294,6 +305,7 @@ class MainWindow(QMainWindow):
         if self.files.confirm_discard():
             self._runner.wait_for_stop()
             self._training_page.stop()
+            self._itp_page.stop()
             self._store.save()
             self._language_client.stop()
             event.accept()

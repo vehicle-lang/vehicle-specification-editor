@@ -13,6 +13,7 @@ dependencies = [
     "vehicle_lang>=0.30.0",
     "idx2numpy>=1.2.0",
     "pygls>=3.0.0",
+    "pygments>=2.14",
 ]
 
 [project.scripts]

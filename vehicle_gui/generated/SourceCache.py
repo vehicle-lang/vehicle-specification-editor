@@ -2,21 +2,21 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Optional
 
-from vehicle_gui.training.LossKey import LossKey
+from vehicle_gui.generated.SourceKey import SourceKey
 
 
 @dataclass(frozen=True)
-class LossResult:
-    """A generated loss function's source, or why Vehicle couldn't generate it."""
+class SourceResult:
+    """Generated source, or why Vehicle couldn't generate it."""
 
     source: Optional[str] = None
     error: Optional[str] = None
 
 
-class LossCache:
+class SourceCache:
     """
-    The loss functions generated this session, so that going back to one,
-    e.g. switching back to a logic or to a specification, shows it at once.
+    The sources generated this session, so that going back to one, e.g.
+    switching back to a logic or to a specification, shows it at once.
     Keeps the most recently used, up to a limit.
     """
 
@@ -24,15 +24,15 @@ class LossCache:
 
     def __init__(self, limit: int = LIMIT):
         self._limit = limit
-        self._results: OrderedDict[LossKey, LossResult] = OrderedDict()
+        self._results: OrderedDict[SourceKey, SourceResult] = OrderedDict()
 
-    def get(self, key: LossKey) -> Optional[LossResult]:
+    def get(self, key: SourceKey) -> Optional[SourceResult]:
         result = self._results.get(key)
         if result is not None:
             self._results.move_to_end(key)
         return result
 
-    def put(self, key: LossKey, result: LossResult) -> None:
+    def put(self, key: SourceKey, result: SourceResult) -> None:
         self._results[key] = result
         self._results.move_to_end(key)
         while len(self._results) > self._limit:

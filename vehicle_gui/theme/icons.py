@@ -23,6 +23,8 @@ _PATHS = {
     "verify": '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/>'
               '<path d="M8.5 12l2.5 2.5 4.5-5"/>',
     "training": '<path d="M3 3v18h18"/><path d="M6.5 6c2 5.5 4.5 9 8 10.2 1.8.6 3.6.8 5.5.8"/>',  # A falling loss curve.
+    "itp": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7"/><path d="M14 3l6 6v3M14 3v6h6"/>'
+           '<path d="M15 17h7M19 14l3 3-3 3"/>',  # A document with an arrow out of it: exporting.
     "settings": '<circle cx="12" cy="12" r="3"/>'
                 '<path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 '
                 '1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 '
